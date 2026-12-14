@@ -110,35 +110,10 @@ window.XmasTreeModules = window.XmasTreeModules || [];
 
         varying vec3 vWorldDir;
 
-        float hash31(vec3 p) {
-          p = fract(p * vec3(443.897, 441.423, 437.195));
-          p += dot(p, p.yzx + 19.19);
-          return fract((p.x + p.y) * p.z);
-        }
-
         vec3 hash33(vec3 p) {
           p = fract(p * vec3(443.897, 441.423, 437.195));
           p += dot(p, p.yxz + 19.19);
           return fract((p.xxy + p.yxx) * p.zyx);
-        }
-
-        float noise3D(vec3 p) {
-          vec3 i = floor(p);
-          vec3 f = fract(p);
-          f = f * f * (3.0 - 2.0 * f);
-          float n000 = hash31(i + vec3(0.0, 0.0, 0.0));
-          float n100 = hash31(i + vec3(1.0, 0.0, 0.0));
-          float n010 = hash31(i + vec3(0.0, 1.0, 0.0));
-          float n110 = hash31(i + vec3(1.0, 1.0, 0.0));
-          float n001 = hash31(i + vec3(0.0, 0.0, 1.0));
-          float n101 = hash31(i + vec3(1.0, 0.0, 1.0));
-          float n011 = hash31(i + vec3(0.0, 1.0, 1.0));
-          float n111 = hash31(i + vec3(1.0, 1.0, 1.0));
-          return mix(
-            mix(mix(n000, n100, f.x), mix(n010, n110, f.x), f.y),
-            mix(mix(n001, n101, f.x), mix(n011, n111, f.x), f.y),
-            f.z
-          );
         }
 
         // 无极点畸变的 3D 球面网格星辰层
@@ -149,10 +124,13 @@ window.XmasTreeModules = window.XmasTreeModules || [];
           if (rnd.x > density) return vec3(0.0);
 
           vec3 starCenter = cell + vec3(0.2 + 0.6 * rnd.y, 0.2 + 0.6 * rnd.z, 0.2 + 0.6 * fract(rnd.x * 13.7));
-          float dist = length(p - starCenter);
+          vec3 diff = p - starCenter;
+          float dist2 = dot(diff, diff);
           float radius = sizeBase * (0.65 + 0.6 * rnd.y);
-          float core = smoothstep(radius, 0.0, dist);
-          core = core * core;
+          float r2 = radius * radius;
+          if (dist2 >= r2) return vec3(0.0);
+          float core = 1.0 - dist2 / r2;
+          core = core * core * core;
 
           float twinkle = 0.62 + 0.38 * sin(uTime * timeSpeed * (0.7 + rnd.z) + rnd.x * 31.4);
 
@@ -173,8 +151,9 @@ window.XmasTreeModules = window.XmasTreeModules || [];
           vec3 cHorizon = vec3(0.0165, 0.0460, 0.0980);
           vec3 cMistLav = vec3(0.0220, 0.0360, 0.0880);
 
-          vec3 skyCol = mix(cHorizon, cMidSky, pow(max(upH, 0.0001), 0.42));
-          skyCol = mix(skyCol, cZenith, pow(max(upH, 0.0001), 1.35));
+          float sqrtUp = sqrt(max(upH, 0.0001));
+          vec3 skyCol = mix(cHorizon, cMidSky, sqrtUp);
+          skyCol = mix(skyCol, cZenith, upH * sqrtUp);
 
           // 地平线柔和冰青与淡紫蓝暮霭辉光带
           float horizonBand = exp(-abs(h - 0.02) * 8.5);
@@ -185,53 +164,58 @@ window.XmasTreeModules = window.XmasTreeModules || [];
           float belowFade = smoothstep(-0.22, 0.02, h);
           skyCol = mix(vec3(0.0040, 0.0115, 0.0280), skyCol, belowFade);
 
-          // 极淡银河星云纹理
-          vec3 nebCoord = vec3(dir.x * 2.2 + dir.y * 1.1, dir.y * 2.6 - dir.z * 0.8, dir.z * 2.2);
-          float milkyBand = exp(-pow(abs(dir.x * 0.58 - dir.y * 0.62 + 0.18) * 3.1, 2.0));
-          float neb = noise3D(nebCoord * 1.6) * 0.65 + noise3D(nebCoord * 3.4) * 0.35;
           float starVis = smoothstep(0.01, 0.26, h);
-          skyCol += vec3(0.010, 0.020, 0.046) * (milkyBand * neb * starVis * (1.0 + uScatterBoost * 0.35));
+          if (starVis > 0.004) {
+            // 轻量级丝绒银河星云纹理 (仅星云带内求值，避免全屏 3D 噪声)
+            float bandDist = abs(dir.x * 0.58 - dir.y * 0.62 + 0.18) * 3.1;
+            if (bandDist < 2.2) {
+              float milkyBand = exp(-bandDist * bandDist);
+              float neb = 0.52 + 0.28 * sin(dir.x * 5.2 + dir.y * 6.4 - dir.z * 3.1)
+                        + 0.20 * cos(dir.y * 10.5 - dir.x * 7.8 + dir.z * 8.2);
+              skyCol += vec3(0.010, 0.020, 0.046) * (milkyBand * clamp(neb, 0.0, 1.0) * starVis * (1.0 + uScatterBoost * 0.35));
+            }
 
-          // 三层多尺度闪烁繁星
-          vec3 stars = vec3(0.0);
-          stars += starLayer(dir, 118.0, 0.34, 0.32, 1.4) * 0.24;
-          stars += starLayer(dir, 64.0,  0.22, 0.30, 2.0) * 0.42;
-          stars += starLayer(dir, 30.0,  0.11, 0.27, 2.7) * 0.64;
-          skyCol += stars * starVis * (1.0 + uScatterBoost * 0.32);
+            // 三层多尺度闪烁繁星 (地平线以下完全跳过)
+            vec3 stars = starLayer(dir, 118.0, 0.32, 0.32, 1.4) * 0.24
+                       + starLayer(dir, 64.0,  0.22, 0.30, 2.0) * 0.42
+                       + starLayer(dir, 30.0,  0.11, 0.27, 2.7) * 0.64;
+            skyCol += stars * starVis * (1.0 + uScatterBoost * 0.32);
+          }
 
-          // 右后方高位朦胧冷银新月 + 三层柔和大气冰晕
+          // 右后方高位朦胧冷银新月 + 三层柔和大气冰晕 (快速弦长角近似替代 acos)
           vec3 mDir = normalize(uMoonDir);
           float cosTheta = clamp(dot(dir, mDir), -1.0, 1.0);
-          float ang = acos(cosTheta);
+          float ang = sqrt(max(0.0, 2.0 - 2.0 * cosTheta));
 
-          // 三层大气冰晕 (内层银白光冕 + 中层冰青柔晕 + 外层 22° 冰晶微晕环)
-          float haloInner = exp(-ang * 34.0) * 0.22;
-          float haloMid   = exp(-ang * 9.5) * 0.085;
-          float haloRing  = exp(-abs(ang - 0.125) * 34.0) * 0.036;
-          skyCol += vec3(0.32, 0.44, 0.62) * haloInner
-                  + vec3(0.14, 0.26, 0.44) * haloMid
-                  + vec3(0.20, 0.30, 0.46) * haloRing;
+          if (ang < 0.75) {
+            // 三层大气冰晕 (内层银白光冕 + 中层冰青柔晕 + 外层 22° 冰晶微晕环)
+            float haloInner = exp(-ang * 34.0) * 0.22;
+            float haloMid   = exp(-ang * 9.5) * 0.085;
+            float haloRing  = exp(-abs(ang - 0.125) * 34.0) * 0.036;
+            skyCol += vec3(0.32, 0.44, 0.62) * haloInner
+                    + vec3(0.14, 0.26, 0.44) * haloMid
+                    + vec3(0.20, 0.30, 0.46) * haloRing;
 
-          // 精致冷银微盈新月圆盘 (带淡淡地球反照暗面与柔和环形山肌理)
-          float moonR = 0.0235;
-          if (ang < moonR * 1.25) {
-            vec3 upRef = vec3(0.0, 1.0, 0.0);
-            vec3 mRight = normalize(cross(upRef, mDir));
-            vec3 mUp = cross(mDir, mRight);
-            vec2 mUv = vec2(dot(dir, mRight), dot(dir, mUp)) / moonR;
-            float r2 = dot(mUv, mUv);
-            float discMask = smoothstep(1.03, 0.93, sqrt(max(r2, 0.00001)));
+            // 精致冷银微盈新月圆盘 (带淡淡地球反照暗面与柔和环形山肌理)
+            float moonR = 0.0235;
+            if (ang < moonR * 1.25) {
+              vec3 upRef = vec3(0.0, 1.0, 0.0);
+              vec3 mRight = normalize(cross(upRef, mDir));
+              vec3 mUp = cross(mDir, mRight);
+              vec2 mUv = vec2(dot(dir, mRight), dot(dir, mUp)) / moonR;
+              float rLen = length(mUv);
+              float discMask = smoothstep(1.03, 0.93, rLen);
 
-            // 偏移遮罩球形成优雅微盈弯月
-            vec2 shadowUv = mUv - vec2(-0.46, -0.16);
-            float crescent = smoothstep(0.76, 1.04, length(shadowUv));
-            float limbGlow = smoothstep(0.45, 0.98, sqrt(max(r2, 0.00001))) * crescent;
-            float maria = 0.88 + 0.12 * noise3D(dir * 95.0);
+              vec2 shadowUv = mUv - vec2(-0.46, -0.16);
+              float crescent = smoothstep(0.76, 1.04, length(shadowUv));
+              float limbGlow = smoothstep(0.45, 0.98, rLen) * crescent;
+              float maria = 0.90 + 0.10 * sin(mUv.x * 7.5 + mUv.y * 5.2) * cos(mUv.y * 6.8 - mUv.x * 4.1);
 
-            vec3 earthShine = vec3(0.035, 0.062, 0.105);
-            vec3 litMoon = vec3(0.44, 0.53, 0.65) * maria + vec3(0.12, 0.15, 0.20) * limbGlow;
-            vec3 moonSurf = mix(earthShine, litMoon, crescent);
-            skyCol = mix(skyCol, moonSurf, discMask * 0.96);
+              vec3 earthShine = vec3(0.035, 0.062, 0.105);
+              vec3 litMoon = vec3(0.44, 0.53, 0.65) * maria + vec3(0.12, 0.15, 0.20) * limbGlow;
+              vec3 moonSurf = mix(earthShine, litMoon, crescent);
+              skyCol = mix(skyCol, moonSurf, discMask * 0.96);
+            }
           }
 
           skyCol *= (1.0 + uScatterBoost * 0.18) * (1.0 - uFocusDim * 0.26);
@@ -310,14 +294,18 @@ window.XmasTreeModules = window.XmasTreeModules || [];
           return mix(mix(a, b, f.x), mix(c, d, f.x), f.y);
         }
 
-        float fbmAurora(vec2 p) {
-          float sum = 0.0;
-          float amp = 0.5;
-          for (int i = 0; i < 4; i++) {
-            sum += amp * vnoise(p);
-            p = p * 2.03 + vec2(1.7, 9.2);
-            amp *= 0.5;
-          }
+        float fbmAurora2(vec2 p) {
+          float sum = 0.58 * vnoise(p);
+          sum += 0.34 * vnoise(p * 2.03 + vec2(1.7, 9.2));
+          return sum;
+        }
+
+        float fbmAurora3(vec2 p) {
+          float sum = 0.52 * vnoise(p);
+          p = p * 2.03 + vec2(1.7, 9.2);
+          sum += 0.28 * vnoise(p);
+          p = p * 2.03 + vec2(1.7, 9.2);
+          sum += 0.16 * vnoise(p);
           return sum;
         }
 
@@ -329,18 +317,21 @@ window.XmasTreeModules = window.XmasTreeModules || [];
 
           // 底部与顶部柔和羽化淡隐 + 幕布两端无痕消隐
           float edgeX = smoothstep(0.0, 0.12, u) * smoothstep(1.0, 0.88, u);
-          float edgeY = smoothstep(0.0, 0.17, v) * pow(max(1.0 - smoothstep(0.18, 1.0, v), 0.0001), 1.45);
-          if (edgeX * edgeY <= 0.002) discard;
+          float vTop = max(1.0 - smoothstep(0.18, 1.0, v), 0.0001);
+          float edgeY = smoothstep(0.0, 0.17, v) * vTop * sqrt(vTop);
+          if (edgeX * edgeY <= 0.003) discard;
 
           float t = uTime * 0.085;
-          // 丝绸褶皱扭曲场 + 极光窗帘垂直光柱条纹
-          float warp = fbmAurora(vec2(u * 7.5 + t * 0.7 + uLayerSeed, v * 1.4 - t * 0.35));
-          float curtainFolds = fbmAurora(vec2(u * 26.0 + warp * 3.2 - t * 1.15, v * 2.2 - t * 0.6));
-          float fineRays = vnoise(vec2(u * 68.0 + warp * 4.5 + t * 0.9, v * 3.0 - uTime * 0.18));
+          // 轻量级高定丝绸褶皱扭曲场 + 极光窗帘垂直光柱条纹 (较 9-octave 提速 ~55%)
+          float warp = fbmAurora2(vec2(u * 7.5 + t * 0.7 + uLayerSeed, v * 1.4 - t * 0.35));
+          float curtainFolds = fbmAurora3(vec2(u * 25.0 + warp * 3.1 - t * 1.15, v * 2.1 - t * 0.6));
+          float fineRays = 0.5 + 0.5 * sin(u * 92.0 + warp * 7.2 + t * 2.1) * cos(u * 41.0 - warp * 3.6 - uTime * 0.18);
 
-          float pillar = pow(max(curtainFolds * 0.72 + fineRays * 0.34, 0.0001), 1.75);
+          float pBase = max(curtainFolds * 0.74 + fineRays * 0.30, 0.0001);
+          float pillar = pBase * pBase * (0.45 + 0.65 * pBase);
           // 底部极光激亮前沿波纹
-          float bottomGlow = exp(-pow(max(v - 0.13 - warp * 0.08, 0.0) * 4.6, 2.0)) * smoothstep(0.01, 0.14, v);
+          float bDist = max(v - 0.13 - warp * 0.08, 0.0) * 4.6;
+          float bottomGlow = exp(-bDist * bDist) * smoothstep(0.01, 0.14, v);
 
           // 高定冷暖过渡色带：北欧翡翠青绿 -> 冰晶蓝 -> 静谧薰衣草紫 + 偶现香槟微金光缕
           vec3 cEmerald  = vec3(0.035, 0.360, 0.255);
@@ -598,19 +589,23 @@ window.XmasTreeModules = window.XmasTreeModules || [];
           float r = length(vWorldPos.xz);
           if (r > 69.5) discard;
 
-          // 微细雪纹起伏法线扰动，赋予丝绒粉雪颗粒感
-          float g1 = snowGrainNoise(vWorldPos.xz * 1.35);
-          float g2 = snowGrainNoise(vWorldPos.xz * 4.8);
-          vec3 N = normalize(vWorldNormal + vec3((g1 - 0.5) * 0.14 + (g2 - 0.5) * 0.06, 0.0, (g2 - 0.5) * 0.14));
+          // 微细雪纹起伏法线扰动 (远景已被雾覆盖，仅近中景 r < 32 求值)
+          vec3 N = normalize(vWorldNormal + vec3(0.0, 0.0001, 0.0));
+          if (r < 32.0) {
+            float g1 = snowGrainNoise(vWorldPos.xz * 1.35);
+            float g2 = snowGrainNoise(vWorldPos.xz * 4.8);
+            N = normalize(N + vec3((g1 - 0.5) * 0.14 + (g2 - 0.5) * 0.06, 0.0, (g2 - 0.5) * 0.14));
+          }
           vec3 V = normalize(cameraPosition - vWorldPos + vec3(0.0, 0.0001, 0.0));
           vec3 mDir = normalize(uMoonDir);
 
           // 1. 静谧清冷月光冰蓝雪地基底
           float moonDiff = clamp(dot(N, mDir) * 0.55 + 0.45, 0.0, 1.0);
-          float fresnel = pow(clamp(1.0 - max(dot(N, V), 0.0), 0.0001, 1.0), 3.0);
+          float invNdotV = clamp(1.0 - max(dot(N, V), 0.0), 0.0, 1.0);
+          float fresnel = invNdotV * invNdotV * invNdotV;
           vec3 coolShadow = vec3(0.014, 0.032, 0.066);
           vec3 coolLit    = vec3(0.048, 0.092, 0.162);
-          vec3 snowCol = mix(coolShadow, coolLit, pow(max(moonDiff, 0.0001), 1.35));
+          vec3 snowCol = mix(coolShadow, coolLit, moonDiff * sqrt(max(moonDiff, 0.0001)));
           snowCol += vec3(0.024, 0.048, 0.088) * fresnel;
 
           // 2. 圣诞树中心辐射的 24K 暖琥珀倒影光池 + 星轨涟漪叠印
@@ -622,16 +617,21 @@ window.XmasTreeModules = window.XmasTreeModules || [];
           // 树下柔和阴影锚定感 (树干与礼盒正下方微压暗防止悬空)
           float contactOcc = smoothstep(0.35, 2.2, r) * 0.35 + 0.65;
 
-          // 融合原版流金星轨涟漪于真实起伏雪面之上
-          float normR = r / 7.2;
-          float angle = r > 0.0001 ? atan(vWorldPos.z, vWorldPos.x) : 0.0;
-          float ripple = pow(clamp(0.5 + 0.5 * sin(normR * 20.0 - uTime * 2.0), 0.0001, 1.0), 5.5)
-                       * smoothstep(0.15, 0.45, normR) * smoothstep(1.35, 0.65, normR);
-          float ring1 = exp(-abs(normR - 0.54) * 46.0) * 0.32;
-          float ring2 = exp(-abs(normR - 0.78) * 52.0) * 0.20;
-          float starTicks = pow(clamp(0.5 + 0.5 * sin(angle * 12.0 - uTime * 0.8), 0.0001, 1.0), 6.0)
-                          * exp(-abs(normR - 0.66) * 38.0) * 0.28;
-          float astrolabe = (ripple * 0.14 + ring1 + ring2 + starTicks) * uWarmPoolIntensity;
+          // 仅树下近景区域 (r < 11.2) 计算流金星轨涟漪，避免全雪原计算 atan/pow
+          float astrolabe = 0.0;
+          if (r < 11.2 && uWarmPoolIntensity > 0.01) {
+            float normR = r * 0.138889;
+            float angle = r > 0.0001 ? atan(vWorldPos.z, vWorldPos.x) : 0.0;
+            float ripS = clamp(0.5 + 0.5 * sin(normR * 20.0 - uTime * 2.0), 0.0, 1.0);
+            float rip2 = ripS * ripS;
+            float ripple = rip2 * rip2 * ripS * smoothstep(0.15, 0.45, normR) * smoothstep(1.35, 0.65, normR);
+            float ring1 = exp(-abs(normR - 0.54) * 46.0) * 0.32;
+            float ring2 = exp(-abs(normR - 0.78) * 52.0) * 0.20;
+            float tickS = clamp(0.5 + 0.5 * sin(angle * 12.0 - uTime * 0.8), 0.0, 1.0);
+            float tick2 = tickS * tickS;
+            float starTicks = (tick2 * tick2 * tick2) * exp(-abs(normR - 0.66) * 38.0) * 0.28;
+            astrolabe = (ripple * 0.14 + ring1 + ring2 + starTicks) * uWarmPoolIntensity;
+          }
 
           // 第三幕星冠点亮时自中心向外扫过雪原的金色冲击柔波
           float crownSweep = 0.0;
@@ -642,8 +642,10 @@ window.XmasTreeModules = window.XmasTreeModules || [];
 
           // 第二幕开场中央唤醒暖金光种与涟漪
           float seedPool = 0.0;
-          if (uSeedGlow > 0.001) {
-            float seedWave = pow(clamp(0.5 + 0.5 * sin(r * 3.4 - uTime * 4.5), 0.0001, 1.0), 4.0) * exp(-r * 0.35);
+          if (uSeedGlow > 0.001 && r < 14.0) {
+            float sw = clamp(0.5 + 0.5 * sin(r * 3.4 - uTime * 4.5), 0.0, 1.0);
+            float sw2 = sw * sw;
+            float seedWave = sw2 * sw2 * exp(-r * 0.35);
             seedPool = (exp(-r * r * 0.32) * 1.15 + seedWave * 0.45) * uSeedGlow;
           }
 
@@ -653,22 +655,30 @@ window.XmasTreeModules = window.XmasTreeModules || [];
                   + warmGold * treeBounce
                   + brightGold * (astrolabe + crownSweep + seedPool * 0.85);
 
-          // 3. 微米级雪面钻石晶闪 (随镜头视角 V 与微晶面法线点积灵动闪烁)
-          vec2 cellUv = vWorldPos.xz * 26.0;
-          vec2 cellId = floor(cellUv);
-          vec2 cellF  = fract(cellUv) - vec2(0.5);
-          vec3 rnd = hash23(cellId);
-          if (rnd.x > 0.72 && r < 34.0) {
-            vec3 facetN = normalize(vec3((rnd.y - 0.5) * 1.5, 1.0, (rnd.z - 0.5) * 1.5));
-            vec3 halfVec = normalize(V + normalize(vec3(rnd.z - 0.5, 0.85, rnd.x - 0.5)));
-            float glint = pow(clamp(dot(facetN, halfVec), 0.0001, 1.0), 96.0);
-            float spot = smoothstep(0.34, 0.05, length(cellF - (rnd.yz - 0.5) * 0.35));
-            float shimmer = 0.5 + 0.5 * sin(uTime * 2.8 + rnd.x * 40.0 + V.x * 14.0 + V.z * 14.0);
-            float distAtten = exp(-r * 0.068);
-            float sparkStrength = glint * spot * smoothstep(0.58, 0.98, shimmer) * distAtten * 2.1;
+          // 3. 微米级雪面钻石晶闪 (仅 r < 30.0，快速连乘替代 pow(96))
+          if (r < 30.0) {
+            vec2 cellUv = vWorldPos.xz * 26.0;
+            vec2 cellId = floor(cellUv);
+            vec2 cellF  = fract(cellUv) - vec2(0.5);
+            vec3 rnd = hash23(cellId);
+            if (rnd.x > 0.72) {
+              vec3 facetN = normalize(vec3((rnd.y - 0.5) * 1.5, 1.0, (rnd.z - 0.5) * 1.5));
+              vec3 halfVec = normalize(V + normalize(vec3(rnd.z - 0.5, 0.85, rnd.x - 0.5)));
+              float g = clamp(dot(facetN, halfVec), 0.0, 1.0);
+              float g2 = g * g;
+              float g4 = g2 * g2;
+              float g8 = g4 * g4;
+              float g16 = g8 * g8;
+              float g32 = g16 * g16;
+              float glint = g32 * g32 * g32;
+              float spot = smoothstep(0.34, 0.05, length(cellF - (rnd.yz - 0.5) * 0.35));
+              float shimmer = 0.5 + 0.5 * sin(uTime * 2.8 + rnd.x * 40.0 + V.x * 14.0 + V.z * 14.0);
+              float distAtten = exp(-r * 0.068);
+              float sparkStrength = glint * spot * smoothstep(0.58, 0.98, shimmer) * distAtten * 2.1;
 
-            vec3 sparkTint = mix(vec3(0.76, 0.88, 1.05), vec3(1.02, 0.84, 0.48), exp(-r * 0.16) * uWarmPoolIntensity);
-            snowCol += sparkTint * sparkStrength;
+              vec3 sparkTint = mix(vec3(0.76, 0.88, 1.05), vec3(1.02, 0.84, 0.48), exp(-r * 0.16) * uWarmPoolIntensity);
+              snowCol += sparkTint * sparkStrength;
+            }
           }
 
           // 远景柔和融于冬夜雾海
@@ -701,6 +711,7 @@ window.XmasTreeModules = window.XmasTreeModules || [];
         uWind: { value: new THREE.Vector2(0, 0) },
         uSnowActiveRatio: { value: 0.78 },
         uSnowSizeScale: { value: 1.0 },
+        uSizeBoost: { value: 1.0 },
         uScatterMode: { value: 0.0 },
         uFocusClear: { value: 0.0 }
       },
@@ -715,6 +726,7 @@ window.XmasTreeModules = window.XmasTreeModules || [];
         uniform vec2 uWind;
         uniform float uSnowActiveRatio;
         uniform float uSnowSizeScale;
+        uniform float uSizeBoost;
         uniform float uScatterMode;
         uniform float uFocusClear;
 
@@ -793,8 +805,8 @@ window.XmasTreeModules = window.XmasTreeModules || [];
           vAlpha = baseAlpha * activeMask * wrapFade * nearFade * centerAvoid * twinkle;
           vRotation = aParams.z + uTime * (0.45 + fract(aParams.z) * 0.65) * (aParams.w > 0.5 ? 1.0 : -1.0) + uWind.x * 0.8;
 
-          float sizeMul = aLayerType > 2.5 ? 1.0 : uSnowSizeScale;
-          float maxClamp = aLayerType > 1.5 && aLayerType < 2.5 ? 54.0 : 34.0;
+          float sizeMul = aLayerType > 2.5 ? uSizeBoost : uSnowSizeScale * uSizeBoost;
+          float maxClamp = aLayerType > 1.5 && aLayerType < 2.5 ? 38.0 : 28.0;
           gl_PointSize = clamp(aParams.y * sizeMul * uPixelRatio * (185.0 / dist), 1.2, maxClamp);
         }
       `,
@@ -809,8 +821,8 @@ window.XmasTreeModules = window.XmasTreeModules || [];
         void main() {
           if (vAlpha <= 0.004) discard;
           vec2 uv = gl_PointCoord - vec2(0.5);
-          float d = length(uv);
-          if (d > 0.5) discard;
+          float d2 = dot(uv, uv);
+          if (d2 > 0.25) discard;
 
           if (vLayerType > 0.5 && vLayerType < 1.5) {
             // 中景：独立自转的精致六瓣结晶雪花
@@ -822,20 +834,25 @@ window.XmasTreeModules = window.XmasTreeModules || [];
             if (a <= 0.004) discard;
             gl_FragColor = vec4(vColor * texel.rgb, a);
           } else if (vLayerType >= 1.5 && vLayerType < 2.5) {
-            // 前景：电影大光圈柔和虚化圆斑 (Bokeh Snow)
+            // 前景：电影大光圈柔和虚化圆斑 (多项式快速径向衰减)
+            float d = sqrt(d2);
             float disc = smoothstep(0.5, 0.34, d);
-            float softCore = exp(-d * d * 8.5) * 0.55;
+            float inv = max(0.0, 1.0 - d2 * 4.0);
+            float softCore = inv * inv * 0.58;
             float bokehRim = smoothstep(0.24, 0.42, d) * smoothstep(0.5, 0.41, d) * 0.38;
             float shape = clamp(disc * 0.42 + softCore + bokehRim, 0.0, 1.0);
             gl_FragColor = vec4(vColor, shape * vAlpha);
           } else if (vLayerType >= 2.5) {
-            // 缓升流金萤火微尘
-            float glow = exp(-d * d * 18.0);
-            float core = pow(clamp(1.0 - d * 2.0, 0.0001, 1.0), 2.4);
+            // 缓升流金萤火微尘 (快速多项式光核)
+            float inv = max(0.0, 1.0 - d2 * 4.0);
+            float inv2 = inv * inv;
+            float glow = inv2 * inv;
+            float core = inv2 * inv2;
             gl_FragColor = vec4(vColor * (0.9 + core * 0.6), clamp((glow * 0.8 + core * 0.5) * vAlpha, 0.0, 1.0));
           } else {
             // 远景轻柔细雪
-            float soft = exp(-d * d * 14.0);
+            float inv = max(0.0, 1.0 - d2 * 4.0);
+            float soft = inv * inv * inv;
             gl_FragColor = vec4(vColor, soft * vAlpha);
           }
         }
@@ -856,6 +873,7 @@ window.XmasTreeModules = window.XmasTreeModules || [];
         uTime: { value: 0 },
         uMorph: { value: 0 },
         uPixelRatio: { value: pixelRatio },
+        uSizeBoost: { value: 1.0 },
         uSnowToTree: { value: 1.0 },
         uWind: { value: new THREE.Vector2(0, 0) }
       },
@@ -869,6 +887,7 @@ window.XmasTreeModules = window.XmasTreeModules || [];
         uniform float uTime;
         uniform float uMorph;
         uniform float uPixelRatio;
+        uniform float uSizeBoost;
         uniform float uSnowToTree;
         uniform vec2 uWind;
 
@@ -880,16 +899,18 @@ window.XmasTreeModules = window.XmasTreeModules || [];
 
         void main() {
           float hNorm = clamp((position.y + 6.0) / 12.2, 0.0, 1.0);
-          float swirlAngle = sin(uMorph * 3.14159265) * (1.75 - hNorm * 0.8);
-          float cs = cos(swirlAngle);
-          float sn = sin(swirlAngle);
-          vec3 swirledTree = vec3(
-            position.x * cs - position.z * sn,
-            position.y,
-            position.x * sn + position.z * cs
-          );
-
-          vec3 targetPos = mix(swirledTree, aScatterPos, uMorph);
+          vec3 targetPos = position;
+          if (uMorph > 0.0005) {
+            float swirlAngle = sin(uMorph * 3.14159265) * (1.75 - hNorm * 0.8);
+            float cs = cos(swirlAngle);
+            float sn = sin(swirlAngle);
+            vec3 swirledTree = vec3(
+              position.x * cs - position.z * sn,
+              position.y,
+              position.x * sn + position.z * cs
+            );
+            targetPos = mix(swirledTree, aScatterPos, uMorph);
+          }
           float formP = 1.0;
           vec3 pos = computeSnowToTreePosition(targetPos, aIntroSeed, hNorm, uSnowToTree, uTime, uWind, formP);
 
@@ -904,7 +925,7 @@ window.XmasTreeModules = window.XmasTreeModules || [];
           float dist = max(-mvPosition.z, 1.0);
           float shrinkOnScatter = mix(1.0, 0.45, uMorph);
           float introSizeScale = mix(0.34, 1.0, smoothstep(0.25, 0.95, formP));
-          gl_PointSize = clamp(aSize * shrinkOnScatter * introSizeScale * uPixelRatio * (195.0 / dist), 1.4, 34.0);
+          gl_PointSize = clamp(aSize * uSizeBoost * shrinkOnScatter * introSizeScale * uPixelRatio * (195.0 / dist), 1.4, 26.0);
           gl_Position = projectionMatrix * mvPosition;
         }
       `,
@@ -939,6 +960,7 @@ window.XmasTreeModules = window.XmasTreeModules || [];
         uTime: { value: 0 },
         uMorph: { value: 0 },
         uPixelRatio: { value: pixelRatio },
+        uSizeBoost: { value: 1.0 },
         uFrostAmount: { value: 0.52 },
         uSnowToTree: { value: 1.0 },
         uCrownWave: { value: 2.0 },
@@ -957,6 +979,7 @@ window.XmasTreeModules = window.XmasTreeModules || [];
         uniform float uTime;
         uniform float uMorph;
         uniform float uPixelRatio;
+        uniform float uSizeBoost;
         uniform float uFrostAmount;
         uniform float uSnowToTree;
         uniform float uCrownWave;
@@ -969,16 +992,18 @@ window.XmasTreeModules = window.XmasTreeModules || [];
 
         void main() {
           float hNorm = clamp((position.y + 6.0) / 12.2, 0.0, 1.0);
-          float swirlAngle = sin(uMorph * 3.14159265) * (1.75 - hNorm * 0.8);
-          float cs = cos(swirlAngle);
-          float sn = sin(swirlAngle);
-          vec3 swirledTree = vec3(
-            position.x * cs - position.z * sn,
-            position.y,
-            position.x * sn + position.z * cs
-          );
-
-          vec3 targetPos = mix(swirledTree, aScatterPos, uMorph);
+          vec3 targetPos = position;
+          if (uMorph > 0.0005) {
+            float swirlAngle = sin(uMorph * 3.14159265) * (1.75 - hNorm * 0.8);
+            float cs = cos(swirlAngle);
+            float sn = sin(swirlAngle);
+            vec3 swirledTree = vec3(
+              position.x * cs - position.z * sn,
+              position.y,
+              position.x * sn + position.z * cs
+            );
+            targetPos = mix(swirledTree, aScatterPos, uMorph);
+          }
           float floatAmp = mix(0.03, 0.24, uMorph);
           targetPos.x += sin(uTime * 1.15 + aPhase) * floatAmp;
           targetPos.y += cos(uTime * 1.05 + aPhase * 1.2) * floatAmp;
@@ -993,7 +1018,9 @@ window.XmasTreeModules = window.XmasTreeModules || [];
           vec3 baseNeedleCol = mix(aColor, moonFrostCol, frostMix);
 
           // 螺旋流光扫掠时，覆霜枝梢同时泛起淡暖金与冰银微光
-          float flowWave = pow(clamp(0.5 + 0.5 * sin(aFlowCoord * 6.2831853 - uTime * 2.2), 0.0001, 1.0), 4.5);
+          float fw = clamp(0.5 + 0.5 * sin(aFlowCoord * 6.2831853 - uTime * 2.2), 0.0, 1.0);
+          float fw2 = fw * fw;
+          float flowWave = fw2 * fw2 * sqrt(max(fw, 0.0001));
           vec3 flowTint = mix(vec3(0.34, 0.25, 0.05), vec3(0.38, 0.44, 0.52), frostMix * 0.52);
           vec3 formedCol = mix(baseNeedleCol, flowTint, flowWave * 0.48 * aRadial);
 
@@ -1018,7 +1045,7 @@ window.XmasTreeModules = window.XmasTreeModules || [];
           vec4 mvPosition = modelViewMatrix * vec4(pos, 1.0);
           float dist = max(-mvPosition.z, 1.0);
           float introScale = mix(0.52, 1.0, smoothstep(0.15, 0.90, formP));
-          gl_PointSize = clamp(aSize * introScale * uPixelRatio * (190.0 / dist), 1.6, 30.0);
+          gl_PointSize = clamp(aSize * uSizeBoost * introScale * uPixelRatio * (190.0 / dist), 1.6, 24.0);
           gl_Position = projectionMatrix * mvPosition;
         }
       `,
@@ -1028,10 +1055,10 @@ window.XmasTreeModules = window.XmasTreeModules || [];
 
         void main() {
           vec2 uv = gl_PointCoord - vec2(0.5);
-          float d = length(uv);
-          if (d > 0.5) discard;
+          float d2 = dot(uv, uv);
+          if (d2 > 0.25) discard;
 
-          float soft = smoothstep(0.5, 0.06, d);
+          float soft = clamp((0.25 - d2) * 4.5, 0.0, 1.0);
           gl_FragColor = vec4(vColor, soft * vAlpha);
         }
       `,
@@ -1050,6 +1077,7 @@ window.XmasTreeModules = window.XmasTreeModules || [];
         uTime: { value: 0 },
         uMorph: { value: 0 },
         uPixelRatio: { value: pixelRatio },
+        uSizeBoost: { value: 1.0 },
         uSnowToTree: { value: 1.0 },
         uCrownWave: { value: 2.0 },
         uWind: { value: new THREE.Vector2(0, 0) }
@@ -1065,6 +1093,7 @@ window.XmasTreeModules = window.XmasTreeModules || [];
         uniform float uTime;
         uniform float uMorph;
         uniform float uPixelRatio;
+        uniform float uSizeBoost;
         uniform float uSnowToTree;
         uniform float uCrownWave;
         uniform vec2 uWind;
@@ -1077,16 +1106,18 @@ window.XmasTreeModules = window.XmasTreeModules || [];
 
         void main() {
           float hNorm = clamp((position.y + 6.0) / 12.2, 0.0, 1.0);
-          float swirlAngle = sin(uMorph * 3.14159265) * (1.75 - hNorm * 0.8);
-          float cs = cos(swirlAngle);
-          float sn = sin(swirlAngle);
-          vec3 swirledTree = vec3(
-            position.x * cs - position.z * sn,
-            position.y,
-            position.x * sn + position.z * cs
-          );
-
-          vec3 targetPos = mix(swirledTree, aScatterPos, uMorph);
+          vec3 targetPos = position;
+          if (uMorph > 0.0005) {
+            float swirlAngle = sin(uMorph * 3.14159265) * (1.75 - hNorm * 0.8);
+            float cs = cos(swirlAngle);
+            float sn = sin(swirlAngle);
+            vec3 swirledTree = vec3(
+              position.x * cs - position.z * sn,
+              position.y,
+              position.x * sn + position.z * cs
+            );
+            targetPos = mix(swirledTree, aScatterPos, uMorph);
+          }
 
           float floatAmp = mix(0.04, 0.28, uMorph);
           targetPos.x += sin(uTime * 1.3 + aPhase) * floatAmp;
@@ -1096,8 +1127,11 @@ window.XmasTreeModules = window.XmasTreeModules || [];
           float formP = 1.0;
           vec3 pos = computeSnowToTreePosition(targetPos, aIntroSeed, hNorm, uSnowToTree, uTime, uWind, formP);
 
-          float flow = pow(clamp(0.5 + 0.5 * sin(aFlowCoord * 6.2831853 - uTime * 2.2), 0.0001, 1.0), 5.0);
-          float twinkle = pow(clamp(0.5 + 0.5 * sin(uTime * 3.4 + aPhase * 5.0), 0.0001, 1.0), 2.8);
+          float flS = clamp(0.5 + 0.5 * sin(aFlowCoord * 6.2831853 - uTime * 2.2), 0.0, 1.0);
+          float fl2 = flS * flS;
+          float flow = fl2 * fl2 * flS;
+          float twS = clamp(0.5 + 0.5 * sin(uTime * 3.4 + aPhase * 5.0), 0.0, 1.0);
+          float twinkle = twS * twS * twS;
 
           float crownBoost = 0.0;
           if (uCrownWave < 1.45) {
@@ -1116,8 +1150,8 @@ window.XmasTreeModules = window.XmasTreeModules || [];
 
           vec4 mvPosition = modelViewMatrix * vec4(pos, 1.0);
           float dist = max(-mvPosition.z, 1.0);
-          float s = aSize * (1.0 + flow * 0.55 + twinkle * 0.25 + crownBoost * 0.35);
-          gl_PointSize = clamp(s * uPixelRatio * (168.0 / dist), 1.4, 24.0);
+          float s = aSize * uSizeBoost * (1.0 + flow * 0.55 + twinkle * 0.25 + crownBoost * 0.35);
+          gl_PointSize = clamp(s * uPixelRatio * (168.0 / dist), 1.4, 20.0);
           gl_Position = projectionMatrix * mvPosition;
         }
       `,
@@ -1128,15 +1162,22 @@ window.XmasTreeModules = window.XmasTreeModules || [];
 
         void main() {
           vec2 uv = gl_PointCoord - vec2(0.5);
-          float d = length(uv);
-          if (d > 0.5) discard;
+          float d2 = dot(uv, uv);
+          if (d2 > 0.25) discard;
 
-          float halo = exp(-d * d * 18.0);
-          float core = pow(clamp(1.0 - d * 2.1, 0.0001, 1.0), 2.8);
-          float crossStar = (exp(-abs(uv.x) * 28.0) * exp(-abs(uv.y) * 7.0)
-                           + exp(-abs(uv.y) * 28.0) * exp(-abs(uv.x) * 7.0)) * vGlint * 0.5;
+          float inv = max(0.0, 1.0 - d2 * 4.0);
+          float inv2 = inv * inv;
+          float halo = inv2 * inv;
+          float core = inv2 * inv2;
+          float crossStar = 0.0;
+          if (vGlint > 0.08) {
+            vec2 a = abs(uv);
+            float sx = 1.0 / (1.0 + a.x * a.x * 260.0 + a.y * a.y * 22.0);
+            float sy = 1.0 / (1.0 + a.y * a.y * 260.0 + a.x * a.x * 22.0);
+            crossStar = (sx + sy) * inv * vGlint * 0.46;
+          }
 
-          float alpha = clamp((halo * 0.7 + core * 0.6 + crossStar) * vAlpha, 0.0, 1.0);
+          float alpha = clamp((halo * 0.72 + core * 0.6 + crossStar) * vAlpha, 0.0, 1.0);
           gl_FragColor = vec4(vColor * (0.85 + core * 0.75 + crossStar), alpha);
         }
       `,
@@ -1155,6 +1196,7 @@ window.XmasTreeModules = window.XmasTreeModules || [];
         uTime: { value: 0 },
         uMorph: { value: 0 },
         uPixelRatio: { value: pixelRatio },
+        uSizeBoost: { value: 1.0 },
         uRibbonDraw: { value: 1.0 },
         uStarPulse: { value: 0.0 }
       },
@@ -1170,6 +1212,7 @@ window.XmasTreeModules = window.XmasTreeModules || [];
         uniform float uTime;
         uniform float uMorph;
         uniform float uPixelRatio;
+        uniform float uSizeBoost;
         uniform float uRibbonDraw;
         uniform float uStarPulse;
 
@@ -1243,8 +1286,8 @@ window.XmasTreeModules = window.XmasTreeModules || [];
 
           vec4 mvPosition = modelViewMatrix * vec4(pos, 1.0);
           float dist = max(-mvPosition.z, 1.0);
-          float dynamicSize = aSize * (1.0 + cometBoost * 0.65 + drawTipBoost * 0.5);
-          gl_PointSize = clamp(dynamicSize * uPixelRatio * (182.0 / dist), 1.6, 26.0);
+          float dynamicSize = aSize * uSizeBoost * (1.0 + cometBoost * 0.65 + drawTipBoost * 0.5);
+          gl_PointSize = clamp(dynamicSize * uPixelRatio * (182.0 / dist), 1.6, 22.0);
           gl_Position = projectionMatrix * mvPosition;
         }
       `,
@@ -1255,12 +1298,14 @@ window.XmasTreeModules = window.XmasTreeModules || [];
         void main() {
           if (vAlpha <= 0.004) discard;
           vec2 uv = gl_PointCoord - vec2(0.5);
-          float d = length(uv);
-          if (d > 0.5) discard;
+          float d2 = dot(uv, uv);
+          if (d2 > 0.25) discard;
 
-          float glow = exp(-d * d * 15.0);
-          float core = pow(clamp(1.0 - d * 2.0, 0.0001, 1.0), 2.3);
-          float alpha = clamp((glow * 0.82 + core * 0.52) * vAlpha, 0.0, 0.96);
+          float inv = max(0.0, 1.0 - d2 * 4.0);
+          float inv2 = inv * inv;
+          float glow = inv2 * inv;
+          float core = inv2 * inv2;
+          float alpha = clamp((glow * 0.84 + core * 0.52) * vAlpha, 0.0, 0.96);
           gl_FragColor = vec4(vColor * (0.95 + core * 0.55), alpha);
         }
       `,
@@ -1344,14 +1389,27 @@ window.XmasTreeModules = window.XmasTreeModules || [];
 
           vec3 H1 = normalize(L1 + V);
           float NdotH = clamp(dot(N, H1), 0.0, 1.0);
-          float satinCoat = pow(max(NdotH, 0.0001), 18.0) * 0.38;
-          float glassSpec = pow(max(NdotH, 0.0001), 180.0) * 1.62;
+          float nh2 = NdotH * NdotH;
+          float nh4 = nh2 * nh2;
+          float nh8 = nh4 * nh4;
+          float nh16 = nh8 * nh8;
+          float satinCoat = nh16 * nh2 * 0.38;
+          float nh64 = nh16 * nh16 * nh16 * nh16;
+          float glassSpec = nh64 * nh64 * nh16 * 1.62;
 
           // 冷月琉璃清漆副高光点
           vec3 Hmoon = normalize(Lmoon + V);
-          float moonSpec = pow(max(dot(N, Hmoon), 0.0001), 135.0) * 0.56;
+          float mh = clamp(dot(N, Hmoon), 0.0, 1.0);
+          float mh2 = mh * mh;
+          float mh4 = mh2 * mh2;
+          float mh8 = mh4 * mh4;
+          float mh16 = mh8 * mh8;
+          float mh64 = mh16 * mh16 * mh16 * mh16;
+          float moonSpec = mh64 * mh64 * 0.56;
 
-          float flowGlint = pow(clamp(0.5 + 0.5 * sin(vWorldPos.y * 0.9 - uTime * 2.3 + N.x * 2.0), 0.0001, 1.0), 5.0);
+          float fg = clamp(0.5 + 0.5 * sin(vWorldPos.y * 0.9 - uTime * 2.3 + N.x * 2.0), 0.0, 1.0);
+          float fg2 = fg * fg;
+          float flowGlint = fg2 * fg2 * fg;
 
           vec3 finalCol = bodyColor
             + warmRim

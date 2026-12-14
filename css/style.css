@@ -220,12 +220,10 @@ html, body {
   letter-spacing: 0.02em;
   padding: 4px 16px;
   background: linear-gradient(110deg, #fff9e6 0%, #f7d688 32%, #ffffff 50%, #e5b24c 72%, #fff3cc 100%);
-  background-size: 220% auto;
   -webkit-background-clip: text;
   background-clip: text;
   color: transparent;
-  filter: drop-shadow(0 3px 14px rgba(2, 7, 18, 0.95)) drop-shadow(0 0 22px rgba(242, 198, 98, 0.38));
-  animation: titleShimmer 6.5s linear infinite;
+  filter: drop-shadow(0 3px 12px rgba(2, 7, 18, 0.92));
 }
 
 /* Skip Intro Button (Visible ONLY during PLAYING_INTRO) */
@@ -284,18 +282,11 @@ body.intro-playing .skip-intro-btn {
   letter-spacing: 0.02em;
   padding: 2px 16px;
   background: linear-gradient(110deg, #fff7df 0%, #f4cd76 34%, #ffffff 50%, #d9a33c 72%, #fce6a6 100%);
-  background-size: 220% auto;
   -webkit-background-clip: text;
   background-clip: text;
   color: transparent;
-  filter: drop-shadow(0 3px 18px rgba(240, 195, 95, 0.34)) drop-shadow(0 2px 8px rgba(2, 6, 16, 0.82));
+  filter: drop-shadow(0 2px 10px rgba(2, 6, 16, 0.86));
   line-height: 1.12;
-  animation: titleShimmer 7.5s linear infinite;
-}
-
-@keyframes titleShimmer {
-  0% { background-position: 0% center; }
-  100% { background-position: 220% center; }
 }
 
 .hero-subtitle {
@@ -320,10 +311,10 @@ body.intro-playing .skip-intro-btn {
   gap: 5px;
   padding: 10px 14px;
   border-radius: 14px;
-  background: rgba(7, 12, 24, 0.46);
-  border: 1px solid rgba(240, 201, 107, 0.18);
-  backdrop-filter: blur(12px);
-  -webkit-backdrop-filter: blur(12px);
+  background: rgba(7, 13, 26, 0.68);
+  border: 1px solid rgba(240, 201, 107, 0.2);
+  backdrop-filter: blur(6px);
+  -webkit-backdrop-filter: blur(6px);
   font-size: 11.5px;
   color: rgba(253, 248, 237, 0.78);
   pointer-events: none;
@@ -357,12 +348,12 @@ body.intro-playing .skip-intro-btn {
   padding: 6px 11px;
   border-radius: 999px;
   border: 1px solid var(--gold-border);
-  background: var(--glass-bg);
+  background: rgba(7, 13, 26, 0.76);
   color: var(--text-main);
   font-size: 12px;
   cursor: pointer;
-  backdrop-filter: blur(14px);
-  -webkit-backdrop-filter: blur(14px);
+  backdrop-filter: blur(6px);
+  -webkit-backdrop-filter: blur(6px);
   transition: all 0.22s ease;
   box-shadow: 0 4px 16px rgba(0, 0, 0, 0.35);
   white-space: nowrap;
@@ -474,10 +465,10 @@ body.intro-playing .skip-intro-btn {
   gap: 7px;
   padding: 8px 12px;
   border-radius: 999px;
-  background: rgba(8, 13, 25, 0.72);
+  background: rgba(8, 13, 26, 0.82);
   border: 1px solid rgba(240, 201, 107, 0.28);
-  backdrop-filter: blur(18px);
-  -webkit-backdrop-filter: blur(18px);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
   box-shadow: 0 12px 36px rgba(0, 0, 0, 0.65), inset 0 1px 0 rgba(255, 255, 255, 0.08);
   max-width: 96vw;
   transition: opacity 0.8s ease 0.16s, transform 0.8s cubic-bezier(0.22, 1, 0.36, 1) 0.16s;
@@ -1052,6 +1043,25 @@ body.clean-mode .atmosphere-popover {
 
 body.clean-mode .clean-restore-btn {
   display: inline-flex;
+}
+
+/* 轻薄本 60Hz 合成器加速：关闭常驻悬浮层对 WebGL 画布的实时高斯模糊回读，改用深邃半透鎏金玻璃质感 */
+body.perf-lite .gesture-legend,
+body.perf-lite .icon-pill-btn,
+body.perf-lite .control-dock,
+body.perf-lite .camera-hud,
+body.perf-lite .focus-nav-bar,
+body.perf-lite .skip-intro-btn,
+body.perf-lite .clean-restore-btn {
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+  background: rgba(8, 14, 28, 0.84);
+}
+
+body.perf-lite .atmosphere-popover {
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+  background: rgba(8, 14, 28, 0.94);
 }
 
 @media (max-width: 1180px) {

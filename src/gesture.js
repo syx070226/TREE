@@ -23,11 +23,21 @@ window.XmasTreeModules = window.XmasTreeModules || [];
     let cameraStream = null;
     let gestureActive = false;
     let lastVideoTime = -1;
+    let lastInferAt = 0;
+    let lastStatusText = "";
+    const INFER_INTERVAL_MS = 55; // ~18Hz 推理 + 60Hz 丝滑插值，大幅降低轻薄本 CPU 占用
+
+    let cachedVideoEl = null;
+    let cachedOverlayCanvas = null;
+    let cachedOverlayCtx = null;
+    let cachedStatusEl = null;
 
     const handState = {
       detected: false,
       normX: 0,
       normY: 0,
+      targetNormX: 0,
+      targetNormY: 0,
       gestureHistory: [],
       stableGesture: "NONE"
     };
@@ -86,26 +96,45 @@ window.XmasTreeModules = window.XmasTreeModules || [];
       if (!landmarks || landmarks.length === 0) return;
 
       const lm = landmarks[0];
-      ctx.lineWidth = 2.4;
-      ctx.strokeStyle = "rgba(247, 217, 140, 0.9)";
-      ctx.shadowColor = "rgba(247, 217, 140, 0.75)";
-      ctx.shadowBlur = 8;
+      ctx.lineCap = "round";
 
-      for (const [a, b] of HAND_CONNECTIONS) {
-        ctx.beginPath();
-        ctx.moveTo(lm[a].x * w, lm[a].y * h);
-        ctx.lineTo(lm[b].x * w, lm[b].y * h);
-        ctx.stroke();
+      // 批量合并所有骨骼连线路径，并用轻量柔光底层笔触替代极耗 CPU 的 ctx.shadowBlur
+      ctx.beginPath();
+      for (let c = 0; c < HAND_CONNECTIONS.length; c++) {
+        const pair = HAND_CONNECTIONS[c];
+        ctx.moveTo(lm[pair[0]].x * w, lm[pair[0]].y * h);
+        ctx.lineTo(lm[pair[1]].x * w, lm[pair[1]].y * h);
       }
+      ctx.lineWidth = 5.0;
+      ctx.strokeStyle = "rgba(247, 217, 140, 0.24)";
+      ctx.stroke();
 
+      ctx.lineWidth = 2.2;
+      ctx.strokeStyle = "rgba(247, 217, 140, 0.92)";
+      ctx.stroke();
+
+      ctx.fillStyle = "#fff5d2";
+      ctx.beginPath();
       for (let i = 0; i < lm.length; i++) {
-        const isTip = i === 4 || i === 8 || i === 12 || i === 16 || i === 20;
-        ctx.fillStyle = isTip ? "#66ffe0" : "#fff5d2";
-        ctx.beginPath();
-        ctx.arc(lm[i].x * w, lm[i].y * h, isTip ? 4.2 : 2.8, 0, Math.PI * 2);
-        ctx.fill();
+        if (i === 4 || i === 8 || i === 12 || i === 16 || i === 20) continue;
+        const x = lm[i].x * w;
+        const y = lm[i].y * h;
+        ctx.moveTo(x + 2.8, y);
+        ctx.arc(x, y, 2.8, 0, Math.PI * 2);
       }
-      ctx.shadowBlur = 0;
+      ctx.fill();
+
+      ctx.fillStyle = "#66ffe0";
+      ctx.beginPath();
+      const tips = [4, 8, 12, 16, 20];
+      for (let t = 0; t < tips.length; t++) {
+        const p = lm[tips[t]];
+        const x = p.x * w;
+        const y = p.y * h;
+        ctx.moveTo(x + 4.2, y);
+        ctx.arc(x, y, 4.2, 0, Math.PI * 2);
+      }
+      ctx.fill();
     }
 
     async function start() {
@@ -135,20 +164,32 @@ window.XmasTreeModules = window.XmasTreeModules || [];
 
         statusText.textContent = "正在请求摄像头权限...";
         cameraStream = await navigator.mediaDevices.getUserMedia({
-          video: { width: { ideal: 640 }, height: { ideal: 480 }, facingMode: "user" },
+          video: {
+            width: { ideal: 320 },
+            height: { ideal: 240 },
+            frameRate: { ideal: 24, max: 30 },
+            facingMode: "user"
+          },
           audio: false
         });
 
         videoEl.srcObject = cameraStream;
         await videoEl.play();
 
+        cachedVideoEl = videoEl;
+        cachedOverlayCanvas = document.getElementById("hand-overlay-canvas");
+        cachedOverlayCtx = cachedOverlayCanvas ? cachedOverlayCanvas.getContext("2d") : null;
+        cachedStatusEl = statusText;
+
         gestureActive = true;
         lastVideoTime = -1;
+        lastInferAt = 0;
+        lastStatusText = "👀 请将手掌放入画面";
         btnCam.classList.add("camera-on");
         btnCam.classList.remove("primary-gold");
         btnIcon.textContent = "🟢";
         btnText.textContent = "手势控制已开启";
-        statusText.textContent = "👀 请将手掌放入画面";
+        statusText.textContent = lastStatusText;
         App.showToast("手势控制已就绪：✊握拳合拢 · 🖐️张开星河 · 🤏捏合看照片");
       } catch (err) {
         console.error("Camera / HandLandmarker start error:", err);
@@ -187,28 +228,46 @@ window.XmasTreeModules = window.XmasTreeModules || [];
 
     function processFrame() {
       if (!gestureActive || !handLandmarker) return handState;
-      const videoEl = document.getElementById("webcam-video");
+      const videoEl = cachedVideoEl || document.getElementById("webcam-video");
       if (!videoEl || videoEl.readyState < 2) return handState;
 
-      if (videoEl.currentTime === lastVideoTime) return handState;
+      // 60Hz 丝滑插值手掌坐标，即使推理节流至 ~18Hz 也能获得跟手丝滑旋转体验
+      if (handState.detected) {
+        handState.normX += (handState.targetNormX - handState.normX) * 0.28;
+        handState.normY += (handState.targetNormY - handState.normY) * 0.28;
+      }
+
+      const now = performance.now();
+      if (videoEl.currentTime === lastVideoTime || now - lastInferAt < INFER_INTERVAL_MS) {
+        return handState;
+      }
       lastVideoTime = videoEl.currentTime;
+      lastInferAt = now;
 
-      const overlayCanvas = document.getElementById("hand-overlay-canvas");
-      const overlayCtx = overlayCanvas.getContext("2d");
-      const statusText = document.getElementById("gesture-status-text");
+      const overlayCanvas = cachedOverlayCanvas || document.getElementById("hand-overlay-canvas");
+      const overlayCtx = cachedOverlayCtx || (overlayCanvas ? overlayCanvas.getContext("2d") : null);
+      const statusText = cachedStatusEl || document.getElementById("gesture-status-text");
 
-      const result = handLandmarker.detectForVideo(videoEl, performance.now());
+      const result = handLandmarker.detectForVideo(videoEl, now);
       const landmarks = result && result.landmarks ? result.landmarks : [];
 
-      drawHandSkeletonOverlay(overlayCtx, overlayCanvas.width, overlayCanvas.height, landmarks);
+      if (overlayCtx && overlayCanvas) {
+        drawHandSkeletonOverlay(overlayCtx, overlayCanvas.width, overlayCanvas.height, landmarks);
+      }
 
+      let nextStatus = lastStatusText;
       if (landmarks.length > 0) {
         const lm = landmarks[0];
+        const wasDetected = handState.detected;
         handState.detected = true;
         const palmX = 1.0 - (lm[0].x * 0.4 + lm[9].x * 0.6);
         const palmY = lm[0].y * 0.4 + lm[9].y * 0.6;
-        handState.normX = (palmX - 0.5) * 2.0;
-        handState.normY = (palmY - 0.5) * 2.0;
+        handState.targetNormX = (palmX - 0.5) * 2.0;
+        handState.targetNormY = (palmY - 0.5) * 2.0;
+        if (!wasDetected) {
+          handState.normX = handState.targetNormX;
+          handState.normY = handState.targetNormY;
+        }
 
         const rawGesture = classifySingleHandGesture(lm);
         if (rawGesture !== "NEUTRAL") {
@@ -233,18 +292,23 @@ window.XmasTreeModules = window.XmasTreeModules || [];
         }
 
         if (handState.stableGesture === "FIST") {
-          statusText.textContent = "✊ 握拳 · 圣诞树合拢";
+          nextStatus = "✊ 握拳 · 圣诞树合拢";
         } else if (handState.stableGesture === "OPEN") {
-          statusText.textContent = "🖐️ 张开 · 流光星河";
+          nextStatus = "🖐️ 张开 · 流光星河";
         } else if (handState.stableGesture === "PINCH") {
-          statusText.textContent = "🤏 捏合 · 聚焦照片";
+          nextStatus = "🤏 捏合 · 聚焦照片";
         } else {
-          statusText.textContent = "✨ 已捕捉手部动作";
+          nextStatus = "✨ 已捕捉手部动作";
         }
       } else {
         handState.detected = false;
         handState.gestureHistory = [];
-        statusText.textContent = "👀 请将手掌放入画面";
+        nextStatus = "👀 请将手掌放入画面";
+      }
+
+      if (statusText && nextStatus !== lastStatusText) {
+        lastStatusText = nextStatus;
+        statusText.textContent = nextStatus;
       }
 
       return handState;

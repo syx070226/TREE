@@ -186,15 +186,15 @@ window.XmasTreeModules = window.XmasTreeModules || [];
       sphereRadius * 0.24,
       sphereRadius * 0.33,
       sphereRadius * 0.25,
-      14
+      8
     );
     capCyl.translate(0, sphereRadius * 0.98, 0);
 
-    const collar = new THREE.TorusGeometry(sphereRadius * 0.32, sphereRadius * 0.045, 8, 16);
+    const collar = new THREE.TorusGeometry(sphereRadius * 0.32, sphereRadius * 0.045, 5, 10);
     collar.rotateX(Math.PI / 2);
     collar.translate(0, sphereRadius * 0.87, 0);
 
-    const loop = new THREE.TorusGeometry(sphereRadius * 0.15, sphereRadius * 0.03, 8, 16);
+    const loop = new THREE.TorusGeometry(sphereRadius * 0.15, sphereRadius * 0.03, 5, 10);
     loop.translate(0, sphereRadius * 1.2, 0);
 
     const merged = mergeSimpleGeometries([capCyl, collar, loop]);
@@ -206,7 +206,7 @@ window.XmasTreeModules = window.XmasTreeModules || [];
 
   // 礼盒顶部圆润柔和薄积雪盖面几何体
   function createRoundedGiftSnowCapGeometry(gx, gz) {
-    const geo = new THREE.BoxGeometry(gx * 1.045, 0.085, gz * 1.045, 8, 2, 8);
+    const geo = new THREE.BoxGeometry(gx * 1.045, 0.085, gz * 1.045, 4, 1, 4);
     const pos = geo.attributes.position;
     const halfX = (gx * 1.045) * 0.5;
     const halfZ = (gz * 1.045) * 0.5;
@@ -237,8 +237,8 @@ window.XmasTreeModules = window.XmasTreeModules || [];
 
   // 参数化弯曲极光幕布曲面网格
   function createAuroraCurtainGeometry(opts) {
-    const segU = opts.segU || 96;
-    const segV = opts.segV || 18;
+    const segU = opts.segU || 56;
+    const segV = opts.segV || 8;
     const startAngle = opts.startAngle;
     const endAngle = opts.endAngle;
     const baseRadius = opts.baseRadius || 106;
@@ -359,8 +359,8 @@ window.XmasTreeModules = window.XmasTreeModules || [];
 
   // 360° 远景连绵雪山环形几何体
   function createAlpineMountainGeometry() {
-    const segA = 220;
-    const segY = 12;
+    const segA = 140;
+    const segY = 7;
     const baseR = 88.0;
     const baseY = SNOWFIELD_BASE_Y - 2.6;
 
@@ -606,8 +606,8 @@ window.XmasTreeModules = window.XmasTreeModules || [];
   }
 
   function buildPolaroidFrontTexture(imgEl, captionText) {
-    const W = 512;
-    const H = 620;
+    const W = 384;
+    const H = 465;
     const c = document.createElement("canvas");
     c.width = W;
     c.height = H;
@@ -617,10 +617,10 @@ window.XmasTreeModules = window.XmasTreeModules || [];
     ctx.fillRect(0, 0, W, H);
 
     ctx.strokeStyle = "#cca248";
-    ctx.lineWidth = 4;
-    ctx.strokeRect(8, 8, W - 16, H - 16);
+    ctx.lineWidth = 3;
+    ctx.strokeRect(6, 6, W - 12, H - 12);
 
-    const pad = 28;
+    const pad = 21;
     const boxW = W - pad * 2;
     const boxH = W - pad * 2;
     ctx.fillStyle = "#161c26";
@@ -645,18 +645,18 @@ window.XmasTreeModules = window.XmasTreeModules || [];
     const rawText = (captionText || "Warm Winter Memory ✦").trim();
     const displayStr = rawText.slice(0, 34);
     const hasCJK = /[\u4e00-\u9fff]/.test(displayStr);
-    const maxTextWidth = W - 64;
+    const maxTextWidth = W - 48;
 
     ctx.textAlign = "center";
     ctx.textBaseline = "middle";
 
     if (hasCJK) {
-      let fontSize = 26;
+      let fontSize = 20;
       ctx.font =
         "italic 500 " +
         fontSize +
         "px 'Cormorant Garamond', 'KaiTi', 'STKaiti', 'PingFang SC', 'Georgia', serif";
-      while (fontSize > 18 && ctx.measureText(displayStr).width > maxTextWidth) {
+      while (fontSize > 14 && ctx.measureText(displayStr).width > maxTextWidth) {
         fontSize -= 1;
         ctx.font =
           "italic 500 " +
@@ -664,11 +664,11 @@ window.XmasTreeModules = window.XmasTreeModules || [];
           "px 'Cormorant Garamond', 'KaiTi', 'STKaiti', 'PingFang SC', 'Georgia', serif";
       }
     } else {
-      let fontSize = 37;
+      let fontSize = 28;
       const fontStack =
         "'Great Vibes', 'Cormorant Garamond', 'Snell Roundhand', 'Brush Script MT', 'Georgia', cursive";
       ctx.font = "400 " + fontSize + "px " + fontStack;
-      while (fontSize > 22 && ctx.measureText(displayStr).width > maxTextWidth) {
+      while (fontSize > 17 && ctx.measureText(displayStr).width > maxTextWidth) {
         fontSize -= 1;
         ctx.font = "400 " + fontSize + "px " + fontStack;
       }
@@ -676,23 +676,92 @@ window.XmasTreeModules = window.XmasTreeModules || [];
 
     const captionY = pad + boxH + (H - pad - boxH) * 0.54;
     ctx.fillStyle = "rgba(212, 166, 58, 0.20)";
-    ctx.fillText(displayStr, W / 2 + 0.8, captionY + 1.0);
+    ctx.fillText(displayStr, W / 2 + 0.6, captionY + 0.8);
     ctx.fillStyle = "#3a2710";
     ctx.fillText(displayStr, W / 2, captionY);
 
     const tex = new THREE.CanvasTexture(c);
     tex.encoding = THREE.sRGBEncoding;
-    tex.anisotropy = 4;
+    tex.anisotropy = 2;
     tex.needsUpdate = true;
     return tex;
+  }
+
+  /* ===========================================================================
+   * 轻薄本 60Hz 自适应画质分级配置 (0=极速保60Hz .. 4=独显极致)
+   * =========================================================================== */
+  const PERF_LEVELS = [
+    { dprCap: 0.85, particleRatio: 0.34, sizeBoost: 1.34, bloomEnabled: false, bloomScale: 0.25, auroraCount: 2, exposure: 1.06 },
+    { dprCap: 0.92, particleRatio: 0.42, sizeBoost: 1.26, bloomEnabled: true,  bloomScale: 0.30, auroraCount: 2, exposure: 1.03 },
+    { dprCap: 1.08, particleRatio: 0.56, sizeBoost: 1.18, bloomEnabled: true,  bloomScale: 0.38, auroraCount: 2, exposure: 1.02 },
+    { dprCap: 1.28, particleRatio: 0.76, sizeBoost: 1.08, bloomEnabled: true,  bloomScale: 0.45, auroraCount: 3, exposure: 1.02 },
+    { dprCap: 1.60, particleRatio: 1.00, sizeBoost: 1.00, bloomEnabled: true,  bloomScale: 0.50, auroraCount: 3, exposure: 1.02 }
+  ];
+
+  // 轻量级 ACES 色调映射 + sRGB 伽马输出通道 (关闭 Bloom 极速档时替代 11 次全屏模糊，保证天空/极光/雪原色调 100% 一致不发黑)
+  class ToneMapOutputPass extends THREE.Pass {
+    constructor() {
+      super();
+      this.needsSwap = false;
+      this.basicMat = new THREE.MeshBasicMaterial({
+        depthTest: false,
+        depthWrite: false
+      });
+      this.fsQuad = new THREE.FullScreenQuad(this.basicMat);
+    }
+    render(renderer, writeBuffer, readBuffer) {
+      const oldAutoClear = renderer.autoClear;
+      renderer.autoClear = false;
+      this.basicMat.map = readBuffer.texture;
+      renderer.setRenderTarget(this.renderToScreen ? null : writeBuffer);
+      renderer.clear();
+      this.fsQuad.render(renderer);
+      renderer.autoClear = oldAutoClear;
+    }
+    dispose() {
+      this.basicMat.dispose();
+      this.fsQuad.dispose();
+    }
+  }
+
+  function detectInitialPerfLevel(gl) {
+    let gpuStr = "";
+    try {
+      const dbg = gl.getExtension("WEBGL_debug_renderer_info");
+      if (dbg) {
+        gpuStr = String(gl.getParameter(dbg.UNMASKED_RENDERER_WEBGL) || "").toLowerCase();
+      }
+    } catch (e) {
+      // ignore
+    }
+
+    // 软件渲染器或老旧核显 -> 直接从节能保 60Hz 档起步
+    if (/swiftshader|llvmpipe|software|warp|mesa|intel.*hd\s*(graphics\s*)?[456]\d\d/.test(gpuStr)) {
+      return 1;
+    }
+
+    // 明确检测到中高端独立显卡 -> 从高画质档起步 (仍保留 60Hz 自适应兜底)
+    const isStrongDiscrete =
+      /rtx\s*[2345]\d\d\d|gtx\s*(16|20)\d\d|radeon\s*rx\s*[6789]\d\d\d|geforce\s*rtx|apple\s*m[234]\s*(pro|max|ultra)/.test(
+        gpuStr
+      );
+    if (isStrongDiscrete) {
+      return 3;
+    }
+
+    // 默认按轻薄本/核显优化（如 Intel Iris Xe / UHD / AMD Vega / 680M / MacBook Air 等），首帧即丝滑 60Hz
+    const cores = navigator.hardwareConcurrency || 4;
+    const highResScreen = window.innerWidth * window.innerHeight > 1920 * 1080 * 1.15;
+    if (cores <= 4 && highResScreen) {
+      return 1;
+    }
+    return 2;
   }
 
   /* ===========================================================================
    * 主场景构建
    * =========================================================================== */
   function createDreamyTreeScene(container) {
-    const pixelRatio = Math.min(window.devicePixelRatio || 1, 2);
-
     const scene = new THREE.Scene();
     const fogColorLinear = linearColor(0x081426);
     scene.background = null;
@@ -702,16 +771,38 @@ window.XmasTreeModules = window.XmasTreeModules || [];
     camera.position.set(0, 2.1, 27.2);
 
     const renderer = new THREE.WebGLRenderer({
-      antialias: true,
+      antialias: false,
       alpha: false,
+      stencil: false,
       powerPreference: "high-performance"
     });
     renderer.setClearColor(linearColor(0x030814), 1.0);
     renderer.setSize(window.innerWidth, window.innerHeight);
+
+    let qualityMode = "auto"; // "auto" | "smooth" | "high"
+    const detectedLevel = detectInitialPerfLevel(renderer.getContext());
+    let currentPerfLevel = detectedLevel;
+    let currentBloomScale = PERF_LEVELS[currentPerfLevel].bloomScale;
+    let bloomEnabled = PERF_LEVELS[currentPerfLevel].bloomEnabled;
+
+    function computeEffectivePixelRatio(levelIdx) {
+      const cap = PERF_LEVELS[levelIdx].dprCap;
+      const rawDpr = window.devicePixelRatio || 1;
+      // 高分屏轻薄本额外控制总像素预算，防止 2.8K/4K 屏拖垮核显
+      let pr = Math.min(rawDpr, cap);
+      const maxPixels = levelIdx >= 4 ? 2600000 : levelIdx === 3 ? 2050000 : levelIdx === 2 ? 1550000 : 1150000;
+      const estPixels = window.innerWidth * window.innerHeight * pr * pr;
+      if (estPixels > maxPixels) {
+        pr = Math.max(0.75, Math.sqrt(maxPixels / Math.max(1, window.innerWidth * window.innerHeight)));
+      }
+      return Math.round(pr * 100) / 100;
+    }
+
+    let pixelRatio = computeEffectivePixelRatio(currentPerfLevel);
     renderer.setPixelRatio(pixelRatio);
     renderer.outputEncoding = THREE.sRGBEncoding;
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    renderer.toneMappingExposure = 1.02;
+    renderer.toneMappingExposure = PERF_LEVELS[currentPerfLevel].exposure;
     container.appendChild(renderer.domElement);
 
     const pmremGenerator = new THREE.PMREMGenerator(renderer);
@@ -723,12 +814,28 @@ window.XmasTreeModules = window.XmasTreeModules || [];
     const composer = new THREE.EffectComposer(renderer);
     composer.addPass(new THREE.RenderPass(scene, camera));
     const bloomPass = new THREE.UnrealBloomPass(
-      new THREE.Vector2(window.innerWidth, window.innerHeight),
-      1.16,
-      0.62,
+      new THREE.Vector2(
+        Math.max(128, Math.round(window.innerWidth * pixelRatio * currentBloomScale)),
+        Math.max(128, Math.round(window.innerHeight * pixelRatio * currentBloomScale))
+      ),
+      1.14,
+      0.64,
       0.72
     );
+    // 半分辨率辉光代理：将 UnrealBloomPass 的 11 次全屏模糊固定按 currentBloomScale 缩放，省下 ~75% 核显带宽且光晕更柔和
+    const origBloomSetSize = bloomPass.setSize.bind(bloomPass);
+    bloomPass.setSize = function scaledBloomSetSize(w, h) {
+      const bw = Math.max(128, Math.round(w * currentBloomScale));
+      const bh = Math.max(128, Math.round(h * currentBloomScale));
+      origBloomSetSize(bw, bh);
+    };
+    bloomPass.enabled = bloomEnabled;
     composer.addPass(bloomPass);
+
+    // 极速档专用色调映射输出通道：与 UnrealBloomPass 保持完全一致的 Linear->ACES->sRGB 色彩管线
+    const toneMapOutputPass = new ToneMapOutputPass();
+    toneMapOutputPass.enabled = !bloomEnabled;
+    composer.addPass(toneMapOutputPass);
 
     const controls = new THREE.OrbitControls(camera, renderer.domElement);
     controls.enableDamping = true;
@@ -766,7 +873,7 @@ window.XmasTreeModules = window.XmasTreeModules || [];
     scene.add(envWorldGroup);
 
     // 0A. 深靛蓝丝绒星穹穹顶 + 冷月冰晕
-    const skyDomeGeo = new THREE.SphereGeometry(145, 48, 32);
+    const skyDomeGeo = new THREE.SphereGeometry(145, 32, 20);
     const skyDomeMat = App.Shaders.createStarrySkyDomeMaterial(moonDirection);
     skyDomeMat.depthTest = false;
     const skyDomeMesh = new THREE.Mesh(skyDomeGeo, skyDomeMat);
@@ -774,9 +881,10 @@ window.XmasTreeModules = window.XmasTreeModules || [];
     skyDomeMesh.frustumCulled = false;
     scene.add(skyDomeMesh);
 
-    // 0B. 3 层交错弧形薄纱极光幕布
+    // 0B. 3 层交错弧形薄纱极光幕布 (轻薄本丝滑档自动精简为 2 层主幕布)
     const auroraGroup = new THREE.Group();
     const auroraMaterials = [];
+    const auroraMeshes = [];
     const auroraConfigs = [
       {
         startAngle: -1.35,
@@ -821,6 +929,7 @@ window.XmasTreeModules = window.XmasTreeModules || [];
       aMesh.frustumCulled = false;
       auroraGroup.add(aMesh);
       auroraMaterials.push(aMat);
+      auroraMeshes.push(aMesh);
     });
     envWorldGroup.add(auroraGroup);
 
@@ -831,8 +940,8 @@ window.XmasTreeModules = window.XmasTreeModules || [];
     alpineMesh.renderOrder = -20;
     envWorldGroup.add(alpineMesh);
 
-    // 0D. 360° 中远层雾中积雪云杉林剪影 (240 棵错落环绕)
-    const PINE_COUNT = 240;
+    // 0D. 360° 中远层雾中积雪云杉林剪影 (160 棵丰满错落环绕)
+    const PINE_COUNT = 160;
     const pineGeo = createLowPolyDistantPineGeometry();
     const pineMat = App.Shaders.createDistantPineMaterial(moonDirection, fogColorLinear);
     const mistyPineMesh = new THREE.InstancedMesh(pineGeo, pineMat, PINE_COUNT);
@@ -849,8 +958,8 @@ window.XmasTreeModules = window.XmasTreeModules || [];
 
       // 正后方视线微压低树高，避免遮挡远山豁口与极光底缘
       const centerFrameScale = 0.78 + 0.22 * Math.pow(Math.sin(baseTheta), 2.0);
-      const hScale = (3.4 + ((i * 53) % 17) * 0.25 + ringBand * 0.65) * centerFrameScale;
-      const wScale = hScale * (0.72 + ((i * 19) % 7) * 0.05);
+      const hScale = (3.5 + ((i * 53) % 17) * 0.25 + ringBand * 0.65) * centerFrameScale;
+      const wScale = hScale * (0.82 + ((i * 19) % 7) * 0.05);
 
       pineDummy.position.set(px, py, pz);
       pineDummy.rotation.set(
@@ -866,7 +975,7 @@ window.XmasTreeModules = window.XmasTreeModules || [];
     envWorldGroup.add(mistyPineMesh);
 
     // 0E. 树下微起伏星霜雪原地面 (含暖金树光倒影池与微米级钻石雪晶闪)
-    const snowfieldGeo = createSnowfieldGeometry(69.5, 72, 128);
+    const snowfieldGeo = createSnowfieldGeometry(69.5, 40, 72);
     const snowfieldMat = App.Shaders.createSnowfieldTerrainMaterial(moonDirection, fogColorLinear);
     const snowfieldMesh = new THREE.Mesh(snowfieldGeo, snowfieldMat);
     snowfieldMesh.renderOrder = -10;
@@ -892,9 +1001,9 @@ window.XmasTreeModules = window.XmasTreeModules || [];
     }
 
     /* -------------------------------------------------------------------------
-     * 1A. 10,000 颗真实深度遮挡云杉树芯层
+     * 1A. 真实深度遮挡云杉树芯层 (最大 7,500 颗，支持 setDrawRange 60Hz 动态调节)
      * ------------------------------------------------------------------------- */
-    const CORE_COUNT = 10000;
+    const CORE_COUNT = 7500;
     const coreGeo = new THREE.BufferGeometry();
     const coreTreePos = new Float32Array(CORE_COUNT * 3);
     const coreScatterPos = new Float32Array(CORE_COUNT * 3);
@@ -928,7 +1037,7 @@ window.XmasTreeModules = window.XmasTreeModules || [];
       coreColors[i * 3 + 1] = tmpCol.g;
       coreColors[i * 3 + 2] = tmpCol.b;
 
-      coreSizes[i] = 0.34 + (1.0 - hNorm * 0.5) * 0.24;
+      coreSizes[i] = 0.38 + (1.0 - hNorm * 0.5) * 0.26;
       corePhases[i] = Math.random() * Math.PI * 2.0;
       fillIntroSeedPair(coreIntroSeeds, i);
     }
@@ -947,9 +1056,9 @@ window.XmasTreeModules = window.XmasTreeModules || [];
     worldGroup.add(corePoints);
 
     /* -------------------------------------------------------------------------
-     * 1B. 22,000 颗轻雪覆霜祖母绿外层松针 (带枝梢挂雪权重 aFrost)
+     * 1B. 轻雪覆霜祖母绿外层松针 (最大 16,500 颗，支持 setDrawRange 动态调节)
      * ------------------------------------------------------------------------- */
-    const NEEDLE_COUNT = 22000;
+    const NEEDLE_COUNT = 16500;
     const needleGeo = new THREE.BufferGeometry();
     const nTreePos = new Float32Array(NEEDLE_COUNT * 3);
     const nScatterPos = new Float32Array(NEEDLE_COUNT * 3);
@@ -1004,7 +1113,7 @@ window.XmasTreeModules = window.XmasTreeModules || [];
       nColors[i * 3 + 1] = tmpCol.g;
       nColors[i * 3 + 2] = tmpCol.b;
 
-      nSizes[i] = 0.24 + Math.random() * 0.24;
+      nSizes[i] = 0.26 + Math.random() * 0.26;
       nPhases[i] = Math.random() * Math.PI * 2.0;
       nFlowCoords[i] = hNorm * 3.0 - angle / (Math.PI * 2.0);
       nRadials[i] = radial;
@@ -1035,9 +1144,9 @@ window.XmasTreeModules = window.XmasTreeModules || [];
     worldGroup.add(needlePoints);
 
     /* -------------------------------------------------------------------------
-     * 1C. 9,500 颗璀璨 24K 鎏金 + 17% 外缘冰晶银闪星尘
+     * 1C. 璀璨 24K 鎏金 + 外缘冰晶银闪星尘 (最大 7,000 颗，支持动态调节)
      * ------------------------------------------------------------------------- */
-    const SPARKLE_COUNT = 9500;
+    const SPARKLE_COUNT = 7000;
     const sparkleGeo = new THREE.BufferGeometry();
     const sTreePos = new Float32Array(SPARKLE_COUNT * 3);
     const sScatterPos = new Float32Array(SPARKLE_COUNT * 3);
@@ -1092,7 +1201,7 @@ window.XmasTreeModules = window.XmasTreeModules || [];
       sColors[i * 3 + 1] = col.g;
       sColors[i * 3 + 2] = col.b;
 
-      sSizes[i] = 0.10 + Math.pow(Math.random(), 2.2) * 0.21;
+      sSizes[i] = 0.11 + Math.pow(Math.random(), 2.2) * 0.22;
       sPhases[i] = Math.random() * Math.PI * 2.0;
       sFlowCoords[i] = hNorm * 3.0 - angle / (Math.PI * 2.0);
       fillIntroSeedPair(sIntroSeeds, i);
@@ -1113,9 +1222,9 @@ window.XmasTreeModules = window.XmasTreeModules || [];
     worldGroup.add(sparklePoints);
 
     /* -------------------------------------------------------------------------
-     * 2. 11,000 颗高密度液态黄金双螺旋流光星河丝带
+     * 2. 液态黄金双螺旋流光星河丝带 (最大 8,000 颗，支持动态调节)
      * ------------------------------------------------------------------------- */
-    const STREAM_COUNT = 11000;
+    const STREAM_COUNT = 8000;
     const streamGeo = new THREE.BufferGeometry();
     const stDummyPos = new Float32Array(STREAM_COUNT * 3);
     const stBaseT = new Float32Array(STREAM_COUNT);
@@ -1155,7 +1264,7 @@ window.XmasTreeModules = window.XmasTreeModules || [];
       stColor[i * 3 + 1] = col.g;
       stColor[i * 3 + 2] = col.b;
 
-      stSize[i] = 0.11 + Math.pow(Math.random(), 2.0) * 0.21;
+      stSize[i] = 0.12 + Math.pow(Math.random(), 2.0) * 0.22;
     }
 
     streamGeo.setAttribute("position", new THREE.BufferAttribute(stDummyPos, 3));
@@ -1182,7 +1291,7 @@ window.XmasTreeModules = window.XmasTreeModules || [];
      * 3. 96 颗珠宝级烤漆琉璃圣诞球 (暖金主光 + 清冷月光边缘 Rim Light)
      * ------------------------------------------------------------------------- */
     const BAUBLE_RADIUS = 0.185;
-    const baubleSphereGeo = new THREE.SphereGeometry(BAUBLE_RADIUS, 28, 22);
+    const baubleSphereGeo = new THREE.SphereGeometry(BAUBLE_RADIUS, 14, 10);
     const baubleCapGeo = createBaubleCrownCapGeometry(BAUBLE_RADIUS);
 
     const jewelBaubleMat = App.Shaders.createLuxuryJewelBaubleMaterial(moonDirection);
@@ -1252,10 +1361,10 @@ window.XmasTreeModules = window.XmasTreeModules || [];
     worldGroup.add(baubleCapMesh);
 
     /* -------------------------------------------------------------------------
-     * 4. 260 颗璀璨暖琥珀童话串灯
+     * 4. 200 颗璀璨暖琥珀童话串灯 (低模高效 InstancedMesh)
      * ------------------------------------------------------------------------- */
-    const FAIRY_COUNT = 260;
-    const fairyGeo = new THREE.SphereGeometry(0.058, 10, 10);
+    const FAIRY_COUNT = 200;
+    const fairyGeo = new THREE.SphereGeometry(0.062, 6, 5);
     const fairyMat = new THREE.MeshBasicMaterial({
       color: new THREE.Color(1.45, 1.0, 0.34)
     });
@@ -1307,7 +1416,7 @@ window.XmasTreeModules = window.XmasTreeModules || [];
     });
 
     // 树根积雪隆起软垫
-    const rootSnowMound = new THREE.Mesh(new THREE.SphereGeometry(1.12, 24, 14), softSnowDriftMat);
+    const rootSnowMound = new THREE.Mesh(new THREE.SphereGeometry(1.12, 14, 8), softSnowDriftMat);
     rootSnowMound.scale.set(1.0, 0.17, 1.0);
     rootSnowMound.position.set(0, SNOWFIELD_BASE_Y + 0.11, 0);
     baseDecorGroup.add(rootSnowMound);
@@ -1350,16 +1459,16 @@ window.XmasTreeModules = window.XmasTreeModules || [];
       gGroup.add(snowCapMesh);
 
       // 积雪上露出的精致鎏金蝴蝶结环
-      const bowLoopA = new THREE.Mesh(new THREE.TorusGeometry(gx * 0.13, 0.022, 8, 16), ribMat);
+      const bowLoopA = new THREE.Mesh(new THREE.TorusGeometry(gx * 0.13, 0.022, 6, 12), ribMat);
       bowLoopA.position.set(-gx * 0.08, gy * 0.5 + 0.085, 0);
       bowLoopA.rotation.set(0.25, 0.2, 0.45);
-      const bowLoopB = new THREE.Mesh(new THREE.TorusGeometry(gx * 0.13, 0.022, 8, 16), ribMat);
+      const bowLoopB = new THREE.Mesh(new THREE.TorusGeometry(gx * 0.13, 0.022, 6, 12), ribMat);
       bowLoopB.position.set(gx * 0.08, gy * 0.5 + 0.085, 0);
       bowLoopB.rotation.set(0.25, -0.2, -0.45);
       gGroup.add(bowLoopA, bowLoopB);
 
       // 礼盒底部衔接雪地的柔和微隆雪圈
-      const footDrift = new THREE.Mesh(new THREE.SphereGeometry(Math.max(gx, gz) * 0.72, 16, 10), softSnowDriftMat);
+      const footDrift = new THREE.Mesh(new THREE.SphereGeometry(Math.max(gx, gz) * 0.72, 10, 6), softSnowDriftMat);
       footDrift.scale.set(1.0, 0.18, 1.0);
       footDrift.position.set(0, -gy * 0.5 + 0.03, 0);
       gGroup.add(footDrift);
@@ -1457,12 +1566,12 @@ window.XmasTreeModules = window.XmasTreeModules || [];
     worldGroup.add(groundHaloMesh);
 
     /* -------------------------------------------------------------------------
-     * 8. 多层景深 3D 结晶飞雪与流金萤火 GPU 粒子系统 (~4,060 颗)
+     * 8. 多层景深 3D 结晶飞雪与流金萤火 GPU 粒子系统 (2,800 颗，乱序交织支持动态缩放)
      * ------------------------------------------------------------------------- */
-    const FAR_SNOW_COUNT = 1900;
-    const MID_CRYSTAL_COUNT = 1650;
-    const FG_BOKEH_COUNT = 340;
-    const GOLD_MOTE_COUNT = 170;
+    const FAR_SNOW_COUNT = 1250;
+    const MID_CRYSTAL_COUNT = 1150;
+    const FG_BOKEH_COUNT = 250;
+    const GOLD_MOTE_COUNT = 150;
     const TOTAL_SNOW_PARTICLES =
       FAR_SNOW_COUNT + MID_CRYSTAL_COUNT + FG_BOKEH_COUNT + GOLD_MOTE_COUNT;
 
@@ -1502,7 +1611,7 @@ window.XmasTreeModules = window.XmasTreeModules || [];
       sIdx++;
     }
 
-    // 层 0：远景绵密细雪 (~1,900 颗)
+    // 层 0：远景绵密细雪
     for (let i = 0; i < FAR_SNOW_COUNT; i++) {
       pushSnowParticle(
         0.0,
@@ -1510,14 +1619,14 @@ window.XmasTreeModules = window.XmasTreeModules || [];
         46.0,
         78.0,
         0.65 + Math.random() * 0.75,
-        0.13 + Math.random() * 0.14,
+        0.14 + Math.random() * 0.14,
         0.46,
         0.55,
         0.68,
         0
       );
     }
-    // 层 1：中景自转六瓣结晶雪花 (~1,650 颗)
+    // 层 1：中景自转六瓣结晶雪花
     for (let i = 0; i < MID_CRYSTAL_COUNT; i++) {
       const warmKiss = i % 9 === 0;
       pushSnowParticle(
@@ -1526,14 +1635,14 @@ window.XmasTreeModules = window.XmasTreeModules || [];
         34.0,
         46.0,
         1.05 + Math.random() * 1.15,
-        0.26 + Math.random() * 0.28,
+        0.27 + Math.random() * 0.28,
         warmKiss ? 0.62 : 0.54,
         warmKiss ? 0.58 : 0.63,
         warmKiss ? 0.52 : 0.75,
         0
       );
     }
-    // 层 2：前景电影大光圈虚化雪斑 (~340 颗)
+    // 层 2：前景电影大光圈虚化雪斑
     for (let i = 0; i < FG_BOKEH_COUNT; i++) {
       const warmBokeh = i % 6 === 0;
       pushSnowParticle(
@@ -1542,14 +1651,14 @@ window.XmasTreeModules = window.XmasTreeModules || [];
         28.0,
         32.0,
         1.45 + Math.random() * 1.25,
-        0.58 + Math.random() * 0.54,
+        0.56 + Math.random() * 0.48,
         warmBokeh ? 0.54 : 0.44,
         warmBokeh ? 0.46 : 0.52,
         warmBokeh ? 0.30 : 0.64,
         0
       );
     }
-    // 层 3：树周缓升流金萤火微尘 (~170 颗)
+    // 层 3：树周缓升流金萤火微尘
     for (let i = 0; i < GOLD_MOTE_COUNT; i++) {
       pushSnowParticle(
         3.0,
@@ -1557,12 +1666,27 @@ window.XmasTreeModules = window.XmasTreeModules || [];
         24.0,
         24.0,
         -(0.32 + Math.random() * 0.52),
-        0.16 + Math.random() * 0.16,
+        0.17 + Math.random() * 0.16,
         0.96,
         0.70,
         0.24,
         10.5
       );
+    }
+
+    // Fisher-Yates 原地乱序，使 setDrawRange 动态增减粒子时四层景深比例始终保持均匀
+    for (let i = TOTAL_SNOW_PARTICLES - 1; i > 0; i--) {
+      const j = (Math.random() * (i + 1)) | 0;
+      if (i === j) continue;
+      for (let k = 0; k < 3; k++) {
+        let tmp = msPos[i * 3 + k]; msPos[i * 3 + k] = msPos[j * 3 + k]; msPos[j * 3 + k] = tmp;
+        tmp = msBoxSpan[i * 3 + k]; msBoxSpan[i * 3 + k] = msBoxSpan[j * 3 + k]; msBoxSpan[j * 3 + k] = tmp;
+        tmp = msColors[i * 3 + k]; msColors[i * 3 + k] = msColors[j * 3 + k]; msColors[j * 3 + k] = tmp;
+      }
+      for (let k = 0; k < 4; k++) {
+        const tmp = msParams[i * 4 + k]; msParams[i * 4 + k] = msParams[j * 4 + k]; msParams[j * 4 + k] = tmp;
+      }
+      const tmpL = msLayerType[i]; msLayerType[i] = msLayerType[j]; msLayerType[j] = tmpL;
     }
 
     multiSnowGeo.setAttribute("position", new THREE.BufferAttribute(msPos, 3));
@@ -1576,6 +1700,58 @@ window.XmasTreeModules = window.XmasTreeModules || [];
     multiSnowPoints.renderOrder = 8;
     multiSnowPoints.frustumCulled = false;
     scene.add(multiSnowPoints);
+
+    // 统一画质等级应用函数 (零重建、秒级平滑切换)
+    function applyPerfLevel(levelIdx) {
+      const clamped = Math.max(0, Math.min(PERF_LEVELS.length - 1, levelIdx));
+      currentPerfLevel = clamped;
+      const cfg = PERF_LEVELS[clamped];
+
+      currentBloomScale = cfg.bloomScale;
+      bloomEnabled = cfg.bloomEnabled;
+      bloomPass.enabled = bloomEnabled;
+      toneMapOutputPass.enabled = !bloomEnabled;
+      renderer.toneMappingExposure = cfg.exposure;
+
+      const nextPr = computeEffectivePixelRatio(clamped);
+      if (Math.abs(nextPr - pixelRatio) > 0.015) {
+        pixelRatio = nextPr;
+        renderer.setPixelRatio(pixelRatio);
+        composer.setPixelRatio(pixelRatio);
+        coreMat.uniforms.uPixelRatio.value = pixelRatio;
+        needleMat.uniforms.uPixelRatio.value = pixelRatio;
+        sparkleMat.uniforms.uPixelRatio.value = pixelRatio;
+        streamMat.uniforms.uPixelRatio.value = pixelRatio;
+        multiSnowMat.uniforms.uPixelRatio.value = pixelRatio;
+      } else {
+        // 即使像素比未变，也按新 bloomScale 调整辉光内部缓冲尺寸
+        bloomPass.setSize(window.innerWidth * pixelRatio, window.innerHeight * pixelRatio);
+      }
+
+      // 动态粒子绘制范围 + 粒径补偿，视觉浓密度几乎一致但显著降低 Overdraw
+      const ratio = cfg.particleRatio;
+      coreGeo.setDrawRange(0, Math.round(CORE_COUNT * ratio));
+      needleGeo.setDrawRange(0, Math.round(NEEDLE_COUNT * ratio));
+      sparkleGeo.setDrawRange(0, Math.round(SPARKLE_COUNT * ratio));
+      streamGeo.setDrawRange(0, Math.round(STREAM_COUNT * ratio));
+      multiSnowGeo.setDrawRange(0, Math.round(TOTAL_SNOW_PARTICLES * Math.max(0.45, ratio)));
+
+      const sb = cfg.sizeBoost;
+      coreMat.uniforms.uSizeBoost.value = sb;
+      needleMat.uniforms.uSizeBoost.value = sb;
+      sparkleMat.uniforms.uSizeBoost.value = sb;
+      streamMat.uniforms.uSizeBoost.value = sb;
+      multiSnowMat.uniforms.uSizeBoost.value = Math.min(1.18, 0.92 + sb * 0.14);
+
+      for (let i = 0; i < auroraMeshes.length; i++) {
+        auroraMeshes[i].visible = i < cfg.auroraCount;
+      }
+
+      if (document.body) {
+        document.body.classList.toggle("perf-lite", clamped <= 2);
+      }
+    }
+    applyPerfLevel(currentPerfLevel);
 
     // 鼠标微风视差监听
     const pointerTargetWind = new THREE.Vector2(0, 0);
@@ -1607,6 +1783,7 @@ window.XmasTreeModules = window.XmasTreeModules || [];
     const cardFaceGeo = new THREE.PlaneGeometry(0.99, 1.21);
 
     let polaroidOrnaments = [];
+    let polaroidSharedMats = [];
     let activeDisplayPhotos = [];
     let focusedOrnamentIdx = 0;
     let currentMode = "TREE";
@@ -1614,10 +1791,13 @@ window.XmasTreeModules = window.XmasTreeModules || [];
 
     function clearPolaroidOrnaments() {
       for (const item of polaroidOrnaments) {
-        if (item.frontMat && item.frontMat.map) item.frontMat.map.dispose();
-        if (item.frontMat) item.frontMat.dispose();
         polaroidGroup.remove(item.meshGroup);
       }
+      for (const mat of polaroidSharedMats) {
+        if (mat && mat.map) mat.map.dispose();
+        if (mat) mat.dispose();
+      }
+      polaroidSharedMats = [];
       polaroidOrnaments = [];
     }
 
@@ -1657,18 +1837,22 @@ window.XmasTreeModules = window.XmasTreeModules || [];
           ? Math.min(sourceList.length, 40)
           : Math.min(10, sourceList.length * Math.ceil(minCardsOnTree / sourceList.length));
 
+      // 按唯一照片索引复用 CanvasTexture 与材质，显著节省显存与纹理切换
+      const sharedMatBySrc = sourceList.map((photoItem, idx) => {
+        const frontTex = buildPolaroidFrontTexture(loadedImgs[idx], photoItem.caption);
+        const mat = new THREE.MeshBasicMaterial({
+          map: frontTex,
+          color: new THREE.Color(0.55, 0.53, 0.50)
+        });
+        polaroidSharedMats.push(mat);
+        return mat;
+      });
+
       const dummyLook = new THREE.Object3D();
 
       for (let i = 0; i < totalCards; i++) {
         const srcIdx = i % sourceList.length;
-        const photoItem = sourceList[srcIdx];
-        const imgEl = loadedImgs[srcIdx];
-
-        const frontTex = buildPolaroidFrontTexture(imgEl, photoItem.caption);
-        const frontMat = new THREE.MeshBasicMaterial({
-          map: frontTex,
-          color: new THREE.Color(0.55, 0.53, 0.50)
-        });
+        const frontMat = sharedMatBySrc[srcIdx];
 
         const cardHolder = new THREE.Group();
         cardHolder.add(new THREE.Mesh(cardFrameGeo, goldRimMat));
@@ -1893,14 +2077,51 @@ window.XmasTreeModules = window.XmasTreeModules || [];
     }
 
     /* -------------------------------------------------------------------------
-     * 11. 60FPS 主渲染与多系统联动循环
+     * 11. 60FPS 主渲染与轻薄本实时帧率自适应循环
      * ------------------------------------------------------------------------- */
     const clock = new THREE.Clock();
     const tmpVec3 = new THREE.Vector3();
+    const camForward = new THREE.Vector3();
     const focusWorldTarget = new THREE.Vector3();
     const focusLocalTarget = new THREE.Vector3();
     const invWorldQuat = new THREE.Quaternion();
     const targetCardQuat = new THREE.Quaternion();
+
+    // 自适应 60Hz 监控状态
+    let emaFrameMs = 16.6;
+    let perfWarmupSec = 0.0;
+    let slowAccumSec = 0.0;
+    let fastAccumSec = 0.0;
+    let perfCooldownSec = 0.0;
+    let autoCeilingLevel = Math.min(3, detectedLevel + 1);
+    let lastUpgradeElapsed = -999;
+
+    function setQualityMode(mode) {
+      if (mode === "smooth") {
+        qualityMode = "smooth";
+        autoCeilingLevel = Math.min(2, detectedLevel);
+        applyPerfLevel(autoCeilingLevel);
+      } else if (mode === "high") {
+        qualityMode = "high";
+        autoCeilingLevel = 4;
+        applyPerfLevel(4);
+      } else {
+        qualityMode = "auto";
+        autoCeilingLevel = Math.min(3, detectedLevel + 1);
+        applyPerfLevel(detectedLevel);
+      }
+      emaFrameMs = 16.6;
+      slowAccumSec = 0.0;
+      fastAccumSec = 0.0;
+      perfCooldownSec = 2.0;
+    }
+
+    function resetClock() {
+      clock.getDelta();
+      emaFrameMs = 16.6;
+      slowAccumSec = 0.0;
+      fastAccumSec = 0.0;
+    }
 
     // 背景三模式平滑联动状态
     let terrainOpacity = 1.0;
@@ -1913,6 +2134,46 @@ window.XmasTreeModules = window.XmasTreeModules || [];
       const dt = Math.min(rawDt, 0.05);
       const introDt = Math.min(rawDt, 0.25);
       const elapsed = clock.getElapsedTime();
+
+      // 实时 60Hz 自适应引擎 (忽略 >80ms 瞬时交互卡顿；60Hz 锁帧屏也能平稳恢复不死锁)
+      if (rawDt > 0.002 && rawDt < 0.08) {
+        const frameMs = rawDt * 1000.0;
+        emaFrameMs += (frameMs - emaFrameMs) * 0.07;
+        perfWarmupSec += dt;
+        if (perfCooldownSec > 0) {
+          perfCooldownSec -= dt;
+        } else if (perfWarmupSec > 2.2 && qualityMode !== "high") {
+          // 1->0 (关闭 Bloom) 仅在持续低于 ~42 FPS 时作为最后保底触发；其余档位在 <50 FPS 时平滑降级
+          const dropMs = currentPerfLevel === 1 ? 24.0 : 20.0;
+          const dropHoldSec = currentPerfLevel === 1 ? 3.0 : 2.0;
+          if (emaFrameMs > dropMs && currentPerfLevel > 0) {
+            slowAccumSec += dt;
+            fastAccumSec = 0.0;
+            if (slowAccumSec > dropHoldSec) {
+              const nextLevel = currentPerfLevel - 1;
+              if (elapsed - lastUpgradeElapsed < 14.0) {
+                // 若刚升档不久又掉帧，锁定上限避免反复震荡
+                autoCeilingLevel = Math.min(autoCeilingLevel, nextLevel);
+              }
+              applyPerfLevel(nextLevel);
+              slowAccumSec = 0.0;
+              perfCooldownSec = 3.2;
+            }
+          } else if (qualityMode === "auto" && emaFrameMs < 17.4 && currentPerfLevel < autoCeilingLevel) {
+            fastAccumSec += dt;
+            slowAccumSec = 0.0;
+            if (fastAccumSec > 6.0) {
+              applyPerfLevel(currentPerfLevel + 1);
+              lastUpgradeElapsed = elapsed;
+              fastAccumSec = 0.0;
+              perfCooldownSec = 6.0;
+            }
+          } else {
+            slowAccumSec = Math.max(0.0, slowAccumSec - dt * 0.6);
+            fastAccumSec = Math.max(0.0, fastAccumSec - dt * 0.5);
+          }
+        }
+      }
 
       // 天空球始终居中跟随相机，确保无限星穹零视差裁剪
       skyDomeMesh.position.copy(camera.position);
@@ -2021,12 +2282,17 @@ window.XmasTreeModules = window.XmasTreeModules || [];
       skyDomeMat.uniforms.uScatterBoost.value = scatterBoost;
       skyDomeMat.uniforms.uFocusDim.value = focusDim;
 
-      for (let i = 0; i < auroraMaterials.length; i++) {
-        const aMat = auroraMaterials[i];
-        aMat.uniforms.uTime.value = elapsed;
-        aMat.uniforms.uAuroraIntensity.value = atmoCurrent.aurora;
-        aMat.uniforms.uScatterBoost.value = scatterBoost;
-        aMat.uniforms.uFocusDim.value = focusDim;
+      const auroraVisible = atmoCurrent.aurora > 0.01;
+      auroraGroup.visible = auroraVisible;
+      if (auroraVisible) {
+        for (let i = 0; i < auroraMaterials.length; i++) {
+          if (!auroraMeshes[i].visible) continue;
+          const aMat = auroraMaterials[i];
+          aMat.uniforms.uTime.value = elapsed;
+          aMat.uniforms.uAuroraIntensity.value = atmoCurrent.aurora;
+          aMat.uniforms.uScatterBoost.value = scatterBoost;
+          aMat.uniforms.uFocusDim.value = focusDim;
+        }
       }
 
       alpineMat.uniforms.uTerrainOpacity.value = terrainOpacity;
@@ -2076,16 +2342,23 @@ window.XmasTreeModules = window.XmasTreeModules || [];
       sparkleMat.uniforms.uCrownWave.value = crownWave;
       sparkleMat.uniforms.uWind.value.copy(currentWind);
 
-      streamMat.uniforms.uTime.value = elapsed;
-      streamMat.uniforms.uMorph.value = morphProgress;
-      streamMat.uniforms.uRibbonDraw.value = ribbonDraw;
-      streamMat.uniforms.uStarPulse.value = starPulse;
+      streamPoints.visible = ribbonDraw > 0.002;
+      if (streamPoints.visible) {
+        streamMat.uniforms.uTime.value = elapsed;
+        streamMat.uniforms.uMorph.value = morphProgress;
+        streamMat.uniforms.uRibbonDraw.value = ribbonDraw;
+        streamMat.uniforms.uStarPulse.value = starPulse;
+      }
 
       jewelBaubleMat.uniforms.uTime.value = elapsed;
 
-      groundHaloMat.uniforms.uTime.value = elapsed;
-      groundHaloMat.uniforms.uOpacity.value = Math.max(0.0, 1.0 - morphProgress * 1.3) * warmPool;
-      groundHaloMat.uniforms.uSeedGlow.value = seedGlow;
+      const groundHaloOpacity = Math.max(0.0, 1.0 - morphProgress * 1.3) * warmPool;
+      groundHaloMesh.visible = groundHaloOpacity > 0.004 || seedGlow > 0.004;
+      if (groundHaloMesh.visible) {
+        groundHaloMat.uniforms.uTime.value = elapsed;
+        groundHaloMat.uniforms.uOpacity.value = groundHaloOpacity;
+        groundHaloMat.uniforms.uSeedGlow.value = seedGlow;
+      }
 
       // 树顶暖金点光源随开场成树与星冠脉动平滑点亮
       topPointLight.intensity = 2.2 * warmPool + starPulse * 1.15;
@@ -2121,77 +2394,92 @@ window.XmasTreeModules = window.XmasTreeModules || [];
       }
       worldGroup.updateMatrixWorld();
 
-      // 96 颗珠宝圣诞球：开场按高度自底向顶绽放 + 交互态开合摇曳
-      for (let i = 0; i < BAUBLE_COUNT; i++) {
-        const b = baublePlacements[i];
-        let introBloom = 1.0;
-        if (introState === "IDLE_CURTAIN") {
-          introBloom = 0.0;
-        } else if (introState === "PLAYING_INTRO") {
-          const appearStart = 3.05 + b.hNorm * 2.45;
-          const rawT = clamp01((introElapsed - appearStart) / 0.62);
-          introBloom = rawT <= 0.001 ? 0.0 : easeOutBack(rawT);
+      // 96 颗珠宝圣诞球：启幕静默态零开销跳过，开场与交互态平滑更新
+      const showDecor = introState !== "IDLE_CURTAIN";
+      baubleSphereMesh.visible = showDecor;
+      baubleCapMesh.visible = showDecor;
+      if (showDecor) {
+        for (let i = 0; i < BAUBLE_COUNT; i++) {
+          const b = baublePlacements[i];
+          let introBloom = 1.0;
+          if (introState === "PLAYING_INTRO") {
+            const appearStart = 3.05 + b.hNorm * 2.45;
+            const rawT = clamp01((introElapsed - appearStart) / 0.62);
+            introBloom = rawT <= 0.001 ? 0.0 : easeOutBack(rawT);
+          }
+
+          const basePos = currentMode === "TREE" || !isInteractive ? b.treePos : b.scatterPos;
+          const floatAmp = 0.025 + morphProgress * 0.2;
+
+          tmpVec3.set(
+            basePos.x + Math.sin(elapsed * 1.15 + b.phase) * floatAmp,
+            basePos.y + Math.cos(elapsed * 1.3 + b.phase) * floatAmp,
+            basePos.z + Math.sin(elapsed * 0.95 + b.phase * 1.2) * floatAmp
+          );
+
+          const alpha = Math.min(1.0, dt * b.lerpRate);
+          if (isInteractive) {
+            b.curPos.lerp(tmpVec3, alpha);
+            const desiredScale = currentMode === "TREE" ? b.treeScale : b.scatterScale;
+            b.curScale += (desiredScale - b.curScale) * alpha;
+          } else {
+            b.curPos.copy(tmpVec3);
+            b.curScale = b.treeScale * introBloom;
+          }
+
+          const pendulumZ = b.swayAngle + Math.sin(elapsed * 1.6 + b.phase) * 0.045;
+          dummyObj.position.copy(b.curPos);
+          dummyObj.rotation.set(0, i * 0.7, pendulumZ);
+          dummyObj.scale.setScalar(Math.max(0.0, b.curScale));
+          dummyObj.updateMatrix();
+          baubleSphereMesh.setMatrixAt(i, dummyObj.matrix);
+          baubleCapMesh.setMatrixAt(i, dummyObj.matrix);
         }
-
-        const basePos = currentMode === "TREE" || !isInteractive ? b.treePos : b.scatterPos;
-        const floatAmp = 0.025 + morphProgress * 0.2;
-
-        tmpVec3.set(
-          basePos.x + Math.sin(elapsed * 1.15 + b.phase) * floatAmp,
-          basePos.y + Math.cos(elapsed * 1.3 + b.phase) * floatAmp,
-          basePos.z + Math.sin(elapsed * 0.95 + b.phase * 1.2) * floatAmp
-        );
-
-        const alpha = Math.min(1.0, dt * b.lerpRate);
-        if (isInteractive) {
-          b.curPos.lerp(tmpVec3, alpha);
-          const desiredScale = currentMode === "TREE" ? b.treeScale : b.scatterScale;
-          b.curScale += (desiredScale - b.curScale) * alpha;
-        } else {
-          b.curPos.copy(tmpVec3);
-          b.curScale = b.treeScale * introBloom;
-        }
-
-        const pendulumZ = b.swayAngle + Math.sin(elapsed * 1.6 + b.phase) * 0.045;
-        dummyObj.position.copy(b.curPos);
-        dummyObj.rotation.set(0, i * 0.7, pendulumZ);
-        dummyObj.scale.setScalar(Math.max(0.0, b.curScale));
-        dummyObj.updateMatrix();
-        baubleSphereMesh.setMatrixAt(i, dummyObj.matrix);
-        baubleCapMesh.setMatrixAt(i, dummyObj.matrix);
+        baubleSphereMesh.instanceMatrix.needsUpdate = true;
+        baubleCapMesh.instanceMatrix.needsUpdate = true;
       }
-      baubleSphereMesh.instanceMatrix.needsUpdate = true;
-      baubleCapMesh.instanceMatrix.needsUpdate = true;
-      baubleSphereMesh.visible = introState !== "IDLE_CURTAIN";
-      baubleCapMesh.visible = introState !== "IDLE_CURTAIN";
 
-      // 260 颗暖琥珀童话串灯：开场自底向顶依次点亮
-      for (let i = 0; i < FAIRY_COUNT; i++) {
-        const f = fairyItems[i];
-        let introLight = 1.0;
-        if (introState === "IDLE_CURTAIN") {
-          introLight = 0.0;
-        } else if (introState === "PLAYING_INTRO") {
-          const appearStart = 2.95 + f.hNorm * 2.65;
-          introLight = smoothstep(0.0, 1.0, (introElapsed - appearStart) / 0.48);
+      // 200 颗暖琥珀童话串灯：零 Object3D 矩阵直写 (消除每帧 200 次四元数合成)
+      fairyMesh.visible = showDecor;
+      if (showDecor) {
+        const fArr = fairyMesh.instanceMatrix.array;
+        const fairyLerp = Math.min(1.0, dt * 2.8);
+        for (let i = 0; i < FAIRY_COUNT; i++) {
+          const f = fairyItems[i];
+          let introLight = 1.0;
+          if (introState === "PLAYING_INTRO") {
+            const appearStart = 2.95 + f.hNorm * 2.65;
+            introLight = smoothstep(0.0, 1.0, (introElapsed - appearStart) / 0.48);
+          }
+
+          const basePos = currentMode === "TREE" || !isInteractive ? f.treePos : f.scatterPos;
+          if (isInteractive) {
+            f.curPos.lerp(basePos, fairyLerp);
+          } else {
+            f.curPos.copy(basePos);
+          }
+
+          const pulseScale = (0.72 + 0.38 * Math.sin(elapsed * 3.4 + f.phase)) * introLight;
+          const o = i * 16;
+          fArr[o] = pulseScale;
+          fArr[o + 1] = 0;
+          fArr[o + 2] = 0;
+          fArr[o + 3] = 0;
+          fArr[o + 4] = 0;
+          fArr[o + 5] = pulseScale;
+          fArr[o + 6] = 0;
+          fArr[o + 7] = 0;
+          fArr[o + 8] = 0;
+          fArr[o + 9] = 0;
+          fArr[o + 10] = pulseScale;
+          fArr[o + 11] = 0;
+          fArr[o + 12] = f.curPos.x;
+          fArr[o + 13] = f.curPos.y;
+          fArr[o + 14] = f.curPos.z;
+          fArr[o + 15] = 1;
         }
-
-        const basePos = currentMode === "TREE" || !isInteractive ? f.treePos : f.scatterPos;
-        if (isInteractive) {
-          f.curPos.lerp(basePos, Math.min(1.0, dt * 2.8));
-        } else {
-          f.curPos.copy(basePos);
-        }
-
-        const pulseScale = (0.72 + 0.38 * Math.sin(elapsed * 3.4 + f.phase)) * introLight;
-        dummyObj.position.copy(f.curPos);
-        dummyObj.rotation.set(0, 0, 0);
-        dummyObj.scale.setScalar(pulseScale);
-        dummyObj.updateMatrix();
-        fairyMesh.setMatrixAt(i, dummyObj.matrix);
+        fairyMesh.instanceMatrix.needsUpdate = true;
       }
-      fairyMesh.instanceMatrix.needsUpdate = true;
-      fairyMesh.visible = introState !== "IDLE_CURTAIN";
 
       // 树顶雕塑级八芒伯利恒金星：第三幕高潮点亮与辉光脉动
       if (introState === "IDLE_CURTAIN") {
@@ -2216,11 +2504,12 @@ window.XmasTreeModules = window.XmasTreeModules || [];
         crownStarGroup.scale.lerp(tmpVec3.setScalar(starScale), Math.min(1.0, dt * 4.0));
       }
 
-      // 星冠脉冲控制光晕呼吸，与极光背景柔和层次叠加
-      starMat.emissiveIntensity = 0.95 + starPulse * 0.75;
-      starHaloMat.opacity = 0.60 + starPulse * 0.32;
-      starHaloSprite.scale.setScalar(3.2 + starPulse * 1.45);
-      starStreakMat.opacity = 0.48 + starPulse * 0.36;
+      // 星冠脉冲控制光晕呼吸，极速无 Bloom 档位自动补偿星晕亮度保持通透璀璨
+      const noBloomBoost = bloomEnabled ? 1.0 : 1.28;
+      starMat.emissiveIntensity = (0.95 + starPulse * 0.75) * noBloomBoost;
+      starHaloMat.opacity = Math.min(0.95, (0.60 + starPulse * 0.32) * noBloomBoost);
+      starHaloSprite.scale.setScalar((3.2 + starPulse * 1.45) * (bloomEnabled ? 1.0 : 1.18));
+      starStreakMat.opacity = Math.min(0.92, (0.48 + starPulse * 0.36) * noBloomBoost);
       starStreakSprite.scale.set(6.2 + starPulse * 2.8, 0.42 + starPulse * 0.16, 1.0);
 
       // 拍立得照片卡片：开场第二幕后段柔和旋入枝间 + 交互态聚焦查看
@@ -2253,7 +2542,7 @@ window.XmasTreeModules = window.XmasTreeModules || [];
             }
           }
         } else {
-          const camForward = new THREE.Vector3(0, 0, -1).applyQuaternion(camera.quaternion);
+          camForward.set(0, 0, -1).applyQuaternion(camera.quaternion);
           focusWorldTarget.copy(camera.position).addScaledVector(camForward, 6.8);
           focusLocalTarget.copy(focusWorldTarget);
           worldGroup.worldToLocal(focusLocalTarget);
@@ -2301,15 +2590,18 @@ window.XmasTreeModules = window.XmasTreeModules || [];
       if (controls.enabled) {
         controls.update();
       }
+      // 统一经由 EffectComposer 输出（Bloom 开走 UnrealBloomPass，Bloom 关走 ToneMapOutputPass），确保线性色调映射与 sRGB 伽马始终一致
       composer.render();
     }
 
     function handleResize() {
-      const pr = Math.min(window.devicePixelRatio || 1, 2);
+      const pr = computeEffectivePixelRatio(currentPerfLevel);
+      pixelRatio = pr;
       camera.aspect = window.innerWidth / window.innerHeight;
       camera.updateProjectionMatrix();
       renderer.setSize(window.innerWidth, window.innerHeight);
       renderer.setPixelRatio(pr);
+      composer.setPixelRatio(pr);
       composer.setSize(window.innerWidth, window.innerHeight);
       coreMat.uniforms.uPixelRatio.value = pr;
       needleMat.uniforms.uPixelRatio.value = pr;
@@ -2325,7 +2617,16 @@ window.XmasTreeModules = window.XmasTreeModules || [];
       selectClosestOrnamentToCamera,
       updateFrame,
       handleResize,
+      resetClock,
       setAtmosphere,
+      setQualityMode,
+      getPerfInfo: () => ({
+        qualityMode,
+        perfLevel: currentPerfLevel,
+        pixelRatio,
+        bloomEnabled,
+        fps: Math.round(1000 / Math.max(1, emaFrameMs))
+      }),
       startIntro,
       skipIntro,
       replayIntro,

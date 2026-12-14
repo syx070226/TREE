@@ -48,12 +48,13 @@ window.XmasTreeModules = window.XmasTreeModules || [];
     const atmo = (App.appData && App.appData.atmosphere) || {
       aurora: "soft",
       snow: "medium",
-      frost: "light"
+      frost: "light",
+      quality: "auto"
     };
     document.querySelectorAll(".atmo-seg-btn").forEach((btn) => {
       const grp = btn.getAttribute("data-atmo-group");
       const val = btn.getAttribute("data-atmo-value");
-      btn.classList.toggle("active", atmo[grp] === val);
+      btn.classList.toggle("active", (atmo[grp] || (grp === "quality" ? "auto" : "")) === val);
     });
   }
 
@@ -582,6 +583,7 @@ window.XmasTreeModules = window.XmasTreeModules || [];
           '        <div class="atmo-row"><span class="atmo-label">极光强弱</span><div class="atmo-seg-group"><button class="atmo-seg-btn active" data-atmo-group="aurora" data-atmo-value="soft">柔和</button><button class="atmo-seg-btn" data-atmo-group="aurora" data-atmo-value="vivid">璀璨</button><button class="atmo-seg-btn" data-atmo-group="aurora" data-atmo-value="off">关闭</button></div></div>\n',
           '        <div class="atmo-row"><span class="atmo-label">飘雪大小</span><div class="atmo-seg-group"><button class="atmo-seg-btn" data-atmo-group="snow" data-atmo-value="light">轻雪</button><button class="atmo-seg-btn active" data-atmo-group="snow" data-atmo-value="medium">漫雪</button><button class="atmo-seg-btn" data-atmo-group="snow" data-atmo-value="heavy">繁雪</button></div></div>\n',
           '        <div class="atmo-row"><span class="atmo-label">树梢覆霜</span><div class="atmo-seg-group"><button class="atmo-seg-btn active" data-atmo-group="frost" data-atmo-value="light">轻霜</button><button class="atmo-seg-btn" data-atmo-group="frost" data-atmo-value="heavy">浓雪</button><button class="atmo-seg-btn" data-atmo-group="frost" data-atmo-value="classic">经典</button></div></div>\n',
+          '        <div class="atmo-row"><span class="atmo-label">流畅画质</span><div class="atmo-seg-group"><button class="atmo-seg-btn active" data-atmo-group="quality" data-atmo-value="auto">智能</button><button class="atmo-seg-btn" data-atmo-group="quality" data-atmo-value="smooth">丝滑</button><button class="atmo-seg-btn" data-atmo-group="quality" data-atmo-value="high">极致</button></div></div>\n',
           "      </div>\n",
           "    </div>\n",
           '    <button class="icon-pill-btn" id="btn-music" title="开关圣诞八音盒背景音乐"><span id="music-icon">🔇</span> <span id="music-label">音乐</span></button>\n',
@@ -711,11 +713,16 @@ window.XmasTreeModules = window.XmasTreeModules || [];
         App.appData.atmosphere = App.appData.atmosphere || {
           aurora: "soft",
           snow: "medium",
-          frost: "light"
+          frost: "light",
+          quality: "auto"
         };
         App.appData.atmosphere[grp] = val;
         syncAtmosphereButtonsUI();
-        treeScene.setAtmosphere(App.appData.atmosphere);
+        if (grp === "quality" && treeScene.setQualityMode) {
+          treeScene.setQualityMode(val);
+        } else {
+          treeScene.setAtmosphere(App.appData.atmosphere);
+        }
         App.persistStateToLocalDB();
       });
     });
@@ -908,12 +915,23 @@ window.XmasTreeModules = window.XmasTreeModules || [];
     bindCanvasRaycaster();
     bindUIEvents();
 
-    // 立即启动 60FPS 3D 极光雪夜渲染循环，首帧秒开不等待任何异步操作！
+    // 立即启动 60FPS 3D 极光雪夜渲染循环，后台切页自动休眠降低轻薄本发热耗电！
+    let rafId = 0;
     function loop() {
-      requestAnimationFrame(loop);
+      if (document.hidden) {
+        rafId = 0;
+        return;
+      }
+      rafId = requestAnimationFrame(loop);
       const handState = gestureCtrl.processFrame();
       treeScene.updateFrame(handState);
     }
+    document.addEventListener("visibilitychange", () => {
+      if (!document.hidden && !rafId) {
+        if (treeScene && treeScene.resetClock) treeScene.resetClock();
+        rafId = requestAnimationFrame(loop);
+      }
+    });
     loop();
 
     if (document.fonts && document.fonts.ready) {
@@ -934,6 +952,9 @@ window.XmasTreeModules = window.XmasTreeModules || [];
     syncHeaderTextsUI();
     syncAtmosphereButtonsUI();
     treeScene.setAtmosphere(App.appData.atmosphere);
+    if (App.appData.atmosphere && App.appData.atmosphere.quality && treeScene.setQualityMode) {
+      treeScene.setQualityMode(App.appData.atmosphere.quality);
+    }
     await treeScene.rebuildPolaroidOrnaments(App.appData.photos);
     updateFocusNavUI();
     renderDrawerPhotoList();

@@ -22,7 +22,8 @@ window.XmasTreeModules = window.XmasTreeModules || [];
   const DEFAULT_ATMOSPHERE = {
     aurora: "soft",   // "soft" | "vivid" | "off"
     snow: "medium",   // "light" | "medium" | "heavy"
-    frost: "light"    // "light" | "heavy" | "classic"
+    frost: "light",   // "light" | "heavy" | "classic"
+    quality: "auto"   // "auto" | "smooth" | "high"
   };
 
   const appData = {
@@ -53,6 +54,9 @@ window.XmasTreeModules = window.XmasTreeModules || [];
     }
     if (raw.frost === "light" || raw.frost === "heavy" || raw.frost === "classic") {
       out.frost = raw.frost;
+    }
+    if (raw.quality === "auto" || raw.quality === "smooth" || raw.quality === "high") {
+      out.quality = raw.quality;
     }
     return out;
   }
