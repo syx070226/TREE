@@ -1,0 +1,161 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Merry Christmas · 3D 梦幻流光手势圣诞树</title>
+  <link rel="stylesheet" href="./css/style.css" />
+</head>
+<body>
+  <div class="cosmic-backdrop"></div>
+  <div id="canvas-container"></div>
+  <div class="vignette-overlay"></div>
+
+  <!-- 顶部流光鎏金祝福标题 -->
+  <header class="hero-header">
+    <h1 class="hero-title" id="hero-title">Merry Christmas</h1>
+    <p class="hero-subtitle" id="hero-subtitle">流光溢彩 · 愿岁岁常欢愉</p>
+  </header>
+
+  <!-- 手势与交互提示条 -->
+  <div class="gesture-legend">
+    <span><b>✊ 握拳</b> 合拢圣诞树</span>
+    <span><b>🖐️ 张开</b> 散开星河 &amp; 移动控向</span>
+    <span><b>🤏 捏合</b> 放大看照片</span>
+    <span><b>🖱️ 拖拽/点击</b> 旋转与点选照片</span>
+  </div>
+
+  <!-- 右上角音乐与纯净录屏开关 -->
+  <div class="top-right-bar">
+    <button class="icon-pill-btn" id="btn-music" title="开关圣诞八音盒背景音乐">
+      <span id="music-icon">🔇</span> <span id="music-label">音乐</span>
+    </button>
+    <button class="icon-pill-btn" id="btn-clean" title="隐藏界面方便录屏截图 (快捷键 H)">
+      <span>👁️</span> <span>纯净模式</span>
+    </button>
+  </div>
+
+  <!-- 照片聚焦状态快速切换栏 -->
+  <div class="focus-nav-bar" id="focus-nav-bar">
+    <button class="focus-nav-btn" id="btn-prev-photo">◀ 上一张</button>
+    <span style="font-size:12.5px;color:var(--gold-bright);" id="focus-photo-index">1 / 1</span>
+    <button class="focus-nav-btn" id="btn-next-photo">下一张 ▶</button>
+    <button class="focus-nav-btn" id="btn-exit-focus" style="color:#fff;">返回圣诞树 ✕</button>
+  </div>
+
+  <!-- 底部悬浮主控坞 -->
+  <nav class="control-dock">
+    <button class="dock-btn primary-gold" id="btn-toggle-camera">
+      <span id="camera-btn-icon">🖐️</span>
+      <span id="camera-btn-text">开启手势控制</span>
+    </button>
+
+    <div class="dock-divider"></div>
+
+    <button class="dock-btn mode-active" id="btn-mode-tree" data-mode="TREE">🎄 合拢</button>
+    <button class="dock-btn" id="btn-mode-scatter" data-mode="SCATTER">✨ 散开</button>
+    <button class="dock-btn" id="btn-mode-focus" data-mode="FOCUS">🖼️ 看照片</button>
+
+    <div class="dock-divider"></div>
+
+    <button class="dock-btn" id="btn-upload-quick">📷 添加照片</button>
+    <button class="dock-btn" id="btn-open-drawer">
+      <span>🎁 相册与移植</span>
+      <span class="badge-count" id="photo-count-badge">0</span>
+    </button>
+  </nav>
+
+  <input type="file" id="file-input-photos" accept="image/*" multiple style="display:none;" />
+
+  <!-- 右下角摄像头与 21 点手部骨骼预览窗 -->
+  <aside class="camera-hud" id="camera-hud">
+    <div class="camera-stage">
+      <video id="webcam-video" playsinline muted autoplay></video>
+      <canvas id="hand-overlay-canvas" width="320" height="240"></canvas>
+    </div>
+    <div class="camera-status-bar">
+      <span class="gesture-state-text" id="gesture-status-text">正在启动离线模型...</span>
+      <button class="hud-close-btn" id="btn-close-camera" title="关闭摄像头">✕</button>
+    </div>
+  </aside>
+
+  <button class="clean-restore-btn" id="btn-restore-ui">显示控制栏 (H)</button>
+
+  <!-- 拖拽上传提示遮罩 -->
+  <div class="drop-overlay" id="drop-overlay">
+    <h3>✨ 松开鼠标，将照片挂上流光圣诞树</h3>
+    <p>支持批量拖入 JPG / PNG / WebP 照片，全程本地离线处理</p>
+  </div>
+
+  <div class="toast-msg" id="toast-msg"></div>
+
+  <!-- 拍立得相册与离线跨电脑打包侧边栏 -->
+  <div class="drawer-backdrop" id="drawer-backdrop"></div>
+  <section class="photo-drawer" id="photo-drawer">
+    <div class="drawer-header">
+      <h2>🎁 拍立得相册 &amp; 跨电脑移植</h2>
+      <button class="drawer-close" id="btn-close-drawer">✕</button>
+    </div>
+    <div class="drawer-body">
+      <div class="drawer-section">
+        <div class="drawer-section-title">
+          <span>✨ 定制专属祝福标题</span>
+        </div>
+        <div class="field-row">
+          <label for="input-title">顶部主标题</label>
+          <input class="text-input" id="input-title" type="text" maxlength="40" value="Merry Christmas" />
+        </div>
+        <div class="field-row">
+          <label for="input-subtitle">副标题 / 祝福语</label>
+          <input class="text-input" id="input-subtitle" type="text" maxlength="60" value="流光溢彩 · 愿岁岁常欢愉" />
+        </div>
+      </div>
+
+      <div class="drawer-section">
+        <div class="drawer-section-title">
+          <span>💻 离线移植到其他电脑 (含照片)</span>
+        </div>
+        <div class="portable-actions">
+          <button class="portable-btn highlight" id="btn-export-single-html">
+            🎁 一键打包单文件专属版 (.html)
+          </button>
+          <button class="portable-btn" id="btn-save-photos-js">
+            💾 保存照片包至当前文件夹 (photos-data.js)
+          </button>
+        </div>
+        <p class="portable-hint">
+          • <b>方式一（推荐分享）</b>：点击「一键打包单文件专属版」，会生成<b>单个 .html 文件</b>（已内嵌全部 3D 流光引擎、离线手势 AI 模型与您上传的所有照片），直接发给任何电脑双击即可断网运行！<br/>
+          • <b>方式二（拷贝文件夹）</b>：保存并覆盖本目录下的 <code>photos-data.js</code>，把整个 <code>TREE</code> 文件夹拷到别的电脑即可。
+        </p>
+      </div>
+
+      <div class="drawer-section">
+        <div class="drawer-section-title">
+          <span>📷 已挂载照片 (<span id="drawer-photo-count">0</span>)</span>
+          <button class="small-text-btn" id="btn-clear-photos">清空全部</button>
+        </div>
+        <button class="portable-btn" id="btn-drawer-add-photos">
+          ＋ 批量选择本地照片添加
+        </button>
+        <div id="photo-list-container"></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- 1. 本地离线 3D 渲染与 MediaPipe AI 手势识别底层库 -->
+  <script src="./libs/three.bundle.js"></script>
+  <script src="./libs/mediapipe.runtime.js"></script>
+  <script src="./libs/mediapipe.wasm.b64.js"></script>
+  <script src="./libs/mediapipe.model.b64.js"></script>
+  <script src="./photos-data.js"></script>
+
+  <!-- 2. 完整模块化业务与流光着色器源代码 (全部保存在 src/ 目录下) -->
+  <script src="./src/style-fallback.js"></script>
+  <script src="./src/storage.js"></script>
+  <script src="./src/music.js"></script>
+  <script src="./src/shaders.js"></script>
+  <script src="./src/tree-scene.js"></script>
+  <script src="./src/gesture.js"></script>
+  <script src="./src/app.js"></script>
+</body>
+</html>
