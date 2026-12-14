@@ -3,18 +3,64 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-  <title>Merry Christmas · 3D 梦幻流光手势圣诞树</title>
+  <title>Merry Christmas · Starlit Aurora Snow Tree</title>
+  <script src="./libs/fonts-data.js"></script>
   <link rel="stylesheet" href="./css/style.css" />
 </head>
-<body>
+<body class="intro-pending">
   <div class="cosmic-backdrop"></div>
   <div id="canvas-container"></div>
   <div class="vignette-overlay"></div>
 
-  <!-- 顶部流光鎏金祝福标题 -->
+  <!-- 雪夜启幕层：点击任意位置解锁八音盒并开启四幕漫天飞雪聚树演出 -->
+  <div class="intro-curtain" id="intro-curtain" role="button" tabindex="0" aria-label="Touch the Snow to Begin">
+    <div class="curtain-center">
+      <div class="curtain-emblem">
+        <span class="curtain-pulse-ring"></span>
+        <span class="curtain-pulse-ring delay"></span>
+        <svg class="curtain-svg" viewBox="0 0 80 80" fill="none" xmlns="http://www.w3.org/2000/svg">
+          <defs>
+            <linearGradient id="snowGoldGrad" x1="10" y1="8" x2="70" y2="72" gradientUnits="userSpaceOnUse">
+              <stop offset="0%" stop-color="#FFF7DF" />
+              <stop offset="48%" stop-color="#F2CA74" />
+              <stop offset="100%" stop-color="#B9D8FF" />
+            </linearGradient>
+          </defs>
+          <g stroke="url(#snowGoldGrad)" stroke-linecap="round" stroke-linejoin="round">
+            <line x1="40" y1="8" x2="40" y2="72" stroke-width="1.6" />
+            <line x1="12.3" y1="24" x2="67.7" y2="56" stroke-width="1.6" />
+            <line x1="67.7" y1="24" x2="12.3" y2="56" stroke-width="1.6" />
+            <polyline points="34,15 40,21 46,15" stroke-width="1.35" />
+            <polyline points="34,65 40,59 46,65" stroke-width="1.35" />
+            <polyline points="16.5,32.5 24.5,31 23,23" stroke-width="1.35" />
+            <polyline points="57,57 55.5,49 63.5,47.5" stroke-width="1.35" />
+            <polyline points="57,23 55.5,31 63.5,32.5" stroke-width="1.35" />
+            <polyline points="16.5,47.5 24.5,49 23,57" stroke-width="1.35" />
+            <polygon points="40,29 43.2,36.8 51,40 43.2,43.2 40,51 36.8,43.2 29,40 36.8,36.8" fill="rgba(255,243,208,0.22)" stroke-width="1.25" />
+          </g>
+          <circle cx="40" cy="40" r="2.4" fill="#FFF9E8" />
+        </svg>
+      </div>
+      <p class="curtain-main-text">Touch the Snow to Begin</p>
+      <p class="curtain-sub-text">A quiet winter wish, woven softly in starlight</p>
+    </div>
+  </div>
+
+  <!-- 第三幕星冠点亮情感高潮：浪漫英文花体爱意告白 -->
+  <div class="intro-love-overlay" id="intro-love-overlay" aria-live="polite">
+    <div class="love-quote-card">
+      <span class="love-quote-flourish">✦</span>
+      <p class="intro-love-quote" id="intro-love-quote">Of all the snowflakes drifting through this winter night, meeting you is my favorite magic.</p>
+    </div>
+  </div>
+
+  <!-- 开场演出期间右下角低调跳过按钮 -->
+  <button class="skip-intro-btn" id="btn-skip-intro" title="跳过开场动画 (快捷键 Esc)">跳过开场 ⏭</button>
+
+  <!-- 顶部流光鎏金英文花体祝福标题 -->
   <header class="hero-header">
     <h1 class="hero-title" id="hero-title">Merry Christmas</h1>
-    <p class="hero-subtitle" id="hero-subtitle">流光溢彩 · 愿岁岁常欢愉</p>
+    <p class="hero-subtitle" id="hero-subtitle">May this starry snow bring you all the gentle warmth of winter</p>
   </header>
 
   <!-- 手势与交互提示条 -->
@@ -25,8 +71,44 @@
     <span><b>🖱️ 拖拽/点击</b> 旋转与点选照片</span>
   </div>
 
-  <!-- 右上角音乐与纯净录屏开关 -->
+  <!-- 右上角重播、氛围微调、音乐与纯净录屏工具栏 -->
   <div class="top-right-bar">
+    <button class="icon-pill-btn" id="btn-replay-intro" title="重新播放漫天飞雪聚树与爱意告白开场">
+      <span>✨</span> <span>重播开场</span>
+    </button>
+
+    <div class="atmo-wrap" id="atmo-wrap">
+      <button class="icon-pill-btn" id="btn-atmosphere" title="微调极光、飘雪与树梢覆霜氛围">
+        <span>❄️</span> <span>氛围</span>
+      </button>
+      <div class="atmosphere-popover" id="atmosphere-popover">
+        <div class="atmo-row">
+          <span class="atmo-label">极光强弱</span>
+          <div class="atmo-seg-group">
+            <button class="atmo-seg-btn active" data-atmo-group="aurora" data-atmo-value="soft">柔和</button>
+            <button class="atmo-seg-btn" data-atmo-group="aurora" data-atmo-value="vivid">璀璨</button>
+            <button class="atmo-seg-btn" data-atmo-group="aurora" data-atmo-value="off">关闭</button>
+          </div>
+        </div>
+        <div class="atmo-row">
+          <span class="atmo-label">飘雪大小</span>
+          <div class="atmo-seg-group">
+            <button class="atmo-seg-btn" data-atmo-group="snow" data-atmo-value="light">轻雪</button>
+            <button class="atmo-seg-btn active" data-atmo-group="snow" data-atmo-value="medium">漫雪</button>
+            <button class="atmo-seg-btn" data-atmo-group="snow" data-atmo-value="heavy">繁雪</button>
+          </div>
+        </div>
+        <div class="atmo-row">
+          <span class="atmo-label">树梢覆霜</span>
+          <div class="atmo-seg-group">
+            <button class="atmo-seg-btn active" data-atmo-group="frost" data-atmo-value="light">轻霜</button>
+            <button class="atmo-seg-btn" data-atmo-group="frost" data-atmo-value="heavy">浓雪</button>
+            <button class="atmo-seg-btn" data-atmo-group="frost" data-atmo-value="classic">经典</button>
+          </div>
+        </div>
+      </div>
+    </div>
+
     <button class="icon-pill-btn" id="btn-music" title="开关圣诞八音盒背景音乐">
       <span id="music-icon">🔇</span> <span id="music-label">音乐</span>
     </button>
@@ -107,7 +189,11 @@
         </div>
         <div class="field-row">
           <label for="input-subtitle">副标题 / 祝福语</label>
-          <input class="text-input" id="input-subtitle" type="text" maxlength="60" value="流光溢彩 · 愿岁岁常欢愉" />
+          <input class="text-input" id="input-subtitle" type="text" maxlength="90" value="May this starry snow bring you all the gentle warmth of winter" />
+        </div>
+        <div class="field-row">
+          <label for="input-love-quote">开场爱意语句（英文）</label>
+          <textarea class="text-input textarea-input" id="input-love-quote" rows="3" maxlength="140">Of all the snowflakes drifting through this winter night, meeting you is my favorite magic.</textarea>
         </div>
       </div>
 
@@ -124,7 +210,7 @@
           </button>
         </div>
         <p class="portable-hint">
-          • <b>方式一（推荐分享）</b>：点击「一键打包单文件专属版」，会生成<b>单个 .html 文件</b>（已内嵌全部 3D 流光引擎、离线手势 AI 模型与您上传的所有照片），直接发给任何电脑双击即可断网运行！<br/>
+          • <b>方式一（推荐分享）</b>：点击「一键打包单文件专属版」，会生成<b>单个 .html 文件</b>（已内嵌极光雪原引擎、离线花体字、手势 AI 模型与您上传的所有照片），直接发给任何电脑双击即可断网运行！<br/>
           • <b>方式二（拷贝文件夹）</b>：保存并覆盖本目录下的 <code>photos-data.js</code>，把整个 <code>TREE</code> 文件夹拷到别的电脑即可。
         </p>
       </div>

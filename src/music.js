@@ -1,6 +1,6 @@
 /**
  * src/music.js
- * 纯离线 Web Audio 梦幻圣诞八音盒合成器 (水晶钟琴音色 + 柔和泛音延音)
+ * 纯离线 Web Audio 梦幻圣诞八音盒合成器 (水晶钟琴音色 + 柔和泛音延音 + 幂等平滑淡入启停)
  */
 window.XmasTreeModules = window.XmasTreeModules || [];
 (function registerMusicModule(factory) {
@@ -17,6 +17,7 @@ window.XmasTreeModules = window.XmasTreeModules || [];
       this.isPlaying = false;
       this.timer = null;
       this.noteIndex = 0;
+      this.targetMasterVolume = 0.85;
 
       // "We Wish You a Merry Christmas" + "Jingle Bells" dreamy celesta arrangement
       this.melody = [
@@ -48,7 +49,7 @@ window.XmasTreeModules = window.XmasTreeModules || [];
         this.ctx = new AudioCtx();
 
         this.masterGain = this.ctx.createGain();
-        this.masterGain.gain.value = 0.85;
+        this.masterGain.gain.value = this.targetMasterVolume;
         this.masterGain.connect(this.ctx.destination);
 
         // Soft dreamy echo feedback loop
@@ -125,19 +126,55 @@ window.XmasTreeModules = window.XmasTreeModules || [];
       if (bassMidi) this.playChime(bassMidi + 12, beats * beatSec * 1.9, 0.052);
 
       this.noteIndex = (this.noteIndex + 1) % this.melody.length;
+      clearTimeout(this.timer);
       this.timer = setTimeout(() => this.step(), beats * beatSec * 1000);
     }
 
-    toggle() {
+    // 幂等平滑淡入启动：启幕点击与重播调用时绝不误反转播放状态
+    startWithFadeIn(fadeSec = 1.6) {
       this.init();
       if (!this.ctx) return false;
-      this.isPlaying = !this.isPlaying;
       if (this.isPlaying) {
-        this.step();
-      } else {
-        clearTimeout(this.timer);
+        if (this.ctx.state === "suspended") this.ctx.resume();
+        return true;
       }
-      return this.isPlaying;
+      this.isPlaying = true;
+      if (this.masterGain) {
+        const now = this.ctx.currentTime;
+        this.masterGain.gain.cancelScheduledValues(now);
+        this.masterGain.gain.setValueAtTime(0.001, now);
+        this.masterGain.gain.linearRampToValueAtTime(
+          this.targetMasterVolume,
+          now + Math.max(0.15, fadeSec)
+        );
+      }
+      clearTimeout(this.timer);
+      this.step();
+      return true;
+    }
+
+    start(fadeSec = 1.6) {
+      return this.startWithFadeIn(fadeSec);
+    }
+
+    stop() {
+      this.isPlaying = false;
+      clearTimeout(this.timer);
+      this.timer = null;
+      if (this.ctx && this.masterGain) {
+        const now = this.ctx.currentTime;
+        this.masterGain.gain.cancelScheduledValues(now);
+        this.masterGain.gain.setValueAtTime(this.masterGain.gain.value, now);
+        this.masterGain.gain.linearRampToValueAtTime(0.0001, now + 0.18);
+      }
+      return false;
+    }
+
+    toggle() {
+      if (this.isPlaying) {
+        return this.stop();
+      }
+      return this.startWithFadeIn(0.45);
     }
   }
 

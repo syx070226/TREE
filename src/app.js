@@ -1,6 +1,6 @@
 /**
  * src/app.js
- * 应用主控、UI 交互、照片上传管理与离线跨电脑打包导出模块
+ * 应用主控、雪夜启幕演出编排、氛围微调、照片上传管理与离线跨电脑单文件打包模块
  */
 window.XmasTreeModules = window.XmasTreeModules || [];
 (function registerAppModule(factory) {
@@ -11,8 +11,118 @@ window.XmasTreeModules = window.XmasTreeModules || [];
 
   let treeScene = null;
   let gestureCtrl = null;
+  let userExplicitlyMutedMusic = false;
+
+  const DEFAULT_TITLE = "Merry Christmas";
+  const DEFAULT_SUBTITLE =
+    "May this starry snow bring you all the gentle warmth of winter";
+  const DEFAULT_LOVE_QUOTE =
+    "Of all the snowflakes drifting through this winter night, meeting you is my favorite magic.";
+
+  function syncMusicButtonUI(playing) {
+    const btn = document.getElementById("btn-music");
+    const icon = document.getElementById("music-icon");
+    const label = document.getElementById("music-label");
+    if (btn) btn.classList.toggle("active", !!playing);
+    if (icon) icon.textContent = playing ? "🎵" : "🔇";
+    if (label) label.textContent = playing ? "播放中" : "音乐";
+  }
+
+  function closeAtmospherePopover() {
+    const pop = document.getElementById("atmosphere-popover");
+    const btn = document.getElementById("btn-atmosphere");
+    if (pop) pop.classList.remove("open");
+    if (btn) btn.classList.remove("active");
+  }
+
+  function toggleAtmospherePopover() {
+    const pop = document.getElementById("atmosphere-popover");
+    const btn = document.getElementById("btn-atmosphere");
+    if (!pop || !btn) return;
+    const willOpen = !pop.classList.contains("open");
+    pop.classList.toggle("open", willOpen);
+    btn.classList.toggle("active", willOpen);
+  }
+
+  function syncAtmosphereButtonsUI() {
+    const atmo = (App.appData && App.appData.atmosphere) || {
+      aurora: "soft",
+      snow: "medium",
+      frost: "light"
+    };
+    document.querySelectorAll(".atmo-seg-btn").forEach((btn) => {
+      const grp = btn.getAttribute("data-atmo-group");
+      const val = btn.getAttribute("data-atmo-value");
+      btn.classList.toggle("active", atmo[grp] === val);
+    });
+  }
+
+  function buildIntroCallbacks() {
+    const loveOverlay = document.getElementById("intro-love-overlay");
+    return {
+      onLoveQuoteShow: () => {
+        if (loveOverlay) loveOverlay.classList.add("visible");
+      },
+      onLoveQuoteHide: () => {
+        if (loveOverlay) loveOverlay.classList.remove("visible");
+      },
+      onIntroComplete: () => {
+        if (loveOverlay) loveOverlay.classList.remove("visible");
+        document.body.classList.remove("intro-pending", "intro-playing");
+      }
+    };
+  }
+
+  function triggerOpeningCurtainStart() {
+    if (!treeScene || treeScene.getIntroState() !== "IDLE_CURTAIN") return;
+
+    const curtain = document.getElementById("intro-curtain");
+    if (curtain) curtain.classList.add("hidden");
+
+    document.body.classList.remove("intro-pending");
+    document.body.classList.add("intro-playing");
+
+    // 声画同步：轻点瞬间解锁并平滑淡入圣诞八音盒音乐
+    if (!userExplicitlyMutedMusic && App.musicBox) {
+      const playing = App.musicBox.startWithFadeIn(1.65);
+      syncMusicButtonUI(playing);
+    }
+
+    treeScene.startIntro(buildIntroCallbacks());
+  }
+
+  function triggerReplayIntro() {
+    if (!treeScene) return;
+    closeDrawer();
+    closeAtmospherePopover();
+    if (document.body.classList.contains("clean-mode")) {
+      document.body.classList.remove("clean-mode");
+    }
+
+    const navBar = document.getElementById("focus-nav-bar");
+    if (navBar) navBar.classList.remove("visible");
+    document.querySelectorAll("[data-mode]").forEach((btn) => {
+      btn.classList.toggle("mode-active", btn.getAttribute("data-mode") === "TREE");
+    });
+
+    const curtain = document.getElementById("intro-curtain");
+    if (curtain) curtain.classList.add("hidden");
+    const loveOverlay = document.getElementById("intro-love-overlay");
+    if (loveOverlay) loveOverlay.classList.remove("visible");
+
+    document.body.classList.remove("intro-pending");
+    document.body.classList.add("intro-playing");
+
+    if (!userExplicitlyMutedMusic && App.musicBox && !App.musicBox.isPlaying) {
+      const playing = App.musicBox.startWithFadeIn(1.4);
+      syncMusicButtonUI(playing);
+    }
+
+    treeScene.replayIntro(buildIntroCallbacks());
+  }
 
   function setInteractionMode(mode, specificOrnamentIdx = null) {
+    if (!treeScene || treeScene.getIntroState() !== "INTERACTIVE") return;
     const ornaments = treeScene.getOrnaments();
     if (mode === "FOCUS" && ornaments.length === 0) return;
 
@@ -50,6 +160,7 @@ window.XmasTreeModules = window.XmasTreeModules || [];
   }
 
   function stepFocusedPhoto(delta) {
+    if (!treeScene || treeScene.getIntroState() !== "INTERACTIVE") return;
     const ornaments = treeScene.getOrnaments();
     const activePhotos = treeScene.getActivePhotos();
     if (ornaments.length === 0) return;
@@ -74,6 +185,7 @@ window.XmasTreeModules = window.XmasTreeModules || [];
     });
 
     domEl.addEventListener("pointerup", (e) => {
+      if (treeScene.getIntroState() !== "INTERACTIVE") return;
       if (Math.hypot(e.clientX - downPos.x, e.clientY - downPos.y) > 7) return;
 
       pointerNDC.x = (e.clientX / window.innerWidth) * 2 - 1;
@@ -101,6 +213,17 @@ window.XmasTreeModules = window.XmasTreeModules || [];
   /* ===========================================================================
    * 照片上传、管理与跨电脑导出功能
    * =========================================================================== */
+  function deriveRomanticDefaultCaption(filename) {
+    const raw = (filename || "").replace(/\.[^.]+$/, "").trim();
+    if (!raw) return "Warm Winter Memory ✦";
+    const isAutoCameraName =
+      /^(IMG|DSC|DCIM|PXL|MVIMG|Screenshot|Screen Shot|mmexport|wx_camera|微信图片|image|photo|pic)[-_0-9a-z\s()]*$/i.test(
+        raw
+      );
+    if (isAutoCameraName) return "Warm Winter Memory ✦";
+    return raw.slice(0, 28);
+  }
+
   async function handleIncomingPhotoFiles(fileList) {
     const files = Array.from(fileList || []).filter(
       (f) => f.type && f.type.startsWith("image/")
@@ -115,11 +238,10 @@ window.XmasTreeModules = window.XmasTreeModules || [];
     for (const file of files) {
       try {
         const dataUrl = await App.compressImageFileToDataUrl(file);
-        const cleanName = (file.name || "").replace(/\.[^.]+$/, "").slice(0, 18);
         App.appData.photos.push({
           id: "photo_" + Date.now() + "_" + Math.random().toString(36).slice(2, 7),
           dataUrl,
-          caption: cleanName || "Merry Christmas"
+          caption: deriveRomanticDefaultCaption(file.name)
         });
         added++;
       } catch (err) {
@@ -137,14 +259,27 @@ window.XmasTreeModules = window.XmasTreeModules || [];
   }
 
   function syncHeaderTextsUI() {
-    document.getElementById("hero-title").textContent =
-      App.appData.title || "Merry Christmas";
-    document.getElementById("hero-subtitle").textContent = App.appData.subtitle || "";
-    document.getElementById("input-title").value = App.appData.title || "";
-    document.getElementById("input-subtitle").value = App.appData.subtitle || "";
+    const titleVal = App.appData.title || DEFAULT_TITLE;
+    const subVal = App.appData.subtitle || DEFAULT_SUBTITLE;
+    const quoteVal = App.appData.loveQuote || DEFAULT_LOVE_QUOTE;
+
+    const elTitle = document.getElementById("hero-title");
+    const elSub = document.getElementById("hero-subtitle");
+    const elQuote = document.getElementById("intro-love-quote");
+    const inTitle = document.getElementById("input-title");
+    const inSub = document.getElementById("input-subtitle");
+    const inQuote = document.getElementById("input-love-quote");
+
+    if (elTitle) elTitle.textContent = titleVal;
+    if (elSub) elSub.textContent = subVal;
+    if (elQuote) elQuote.textContent = quoteVal;
+    if (inTitle) inTitle.value = App.appData.title || "";
+    if (inSub) inSub.value = App.appData.subtitle || "";
+    if (inQuote) inQuote.value = App.appData.loveQuote || DEFAULT_LOVE_QUOTE;
   }
 
   function openDrawer() {
+    closeAtmospherePopover();
     document.getElementById("drawer-backdrop").classList.add("open");
     document.getElementById("photo-drawer").classList.add("open");
   }
@@ -155,6 +290,8 @@ window.XmasTreeModules = window.XmasTreeModules || [];
   }
 
   function toggleCleanMode() {
+    if (treeScene && treeScene.getIntroState() !== "INTERACTIVE") return;
+    closeAtmospherePopover();
     document.body.classList.toggle("clean-mode");
   }
 
@@ -191,6 +328,9 @@ window.XmasTreeModules = window.XmasTreeModules || [];
 
       thumbWrap.addEventListener("click", () => {
         closeDrawer();
+        if (treeScene.getIntroState() !== "INTERACTIVE") {
+          treeScene.skipIntro();
+        }
         const ornIdx = treeScene
           .getOrnaments()
           .findIndex((o) => o.photoSourceIndex === idx);
@@ -214,11 +354,11 @@ window.XmasTreeModules = window.XmasTreeModules || [];
       const capInput = document.createElement("input");
       capInput.className = "photo-caption-input";
       capInput.type = "text";
-      capInput.placeholder = "拍立得底部文字...";
-      capInput.maxLength = 22;
+      capInput.placeholder = "Warm Winter Memory ✦";
+      capInput.maxLength = 34;
       capInput.value = photo.caption || "";
       capInput.addEventListener("change", async () => {
-        photo.caption = capInput.value.trim();
+        photo.caption = capInput.value.trim() || "Warm Winter Memory ✦";
         await App.persistStateToLocalDB();
         await treeScene.rebuildPolaroidOrnaments(App.appData.photos);
       });
@@ -247,6 +387,8 @@ window.XmasTreeModules = window.XmasTreeModules || [];
       {
         title: App.appData.title,
         subtitle: App.appData.subtitle,
+        loveQuote: App.appData.loveQuote,
+        atmosphere: App.appData.atmosphere,
         photos: App.appData.photos
       },
       null,
@@ -272,7 +414,7 @@ window.XmasTreeModules = window.XmasTreeModules || [];
         await writable.write(jsContent);
         await writable.close();
         App.showToast(
-          "✅ 已更新 photos-data.js！直接拷贝整个 TREE 文件夹到任何电脑均可离线展示照片",
+          "✅ 已更新 photos-data.js！直接拷贝整个 TREE 文件夹到任何电脑均可离线展示照片与配置",
           4200
         );
         return;
@@ -292,13 +434,33 @@ window.XmasTreeModules = window.XmasTreeModules || [];
     return code.replace(/<\/script/gi, "<\\/script");
   }
 
+  function collectEmbeddedFontsCss() {
+    if (window.__EMBEDDED_FONTS_CSS__) {
+      return window.__EMBEDDED_FONTS_CSS__;
+    }
+    const fontEl = document.getElementById("tree-embedded-fonts");
+    if (fontEl && fontEl.textContent) {
+      return fontEl.textContent;
+    }
+    return "";
+  }
+
   function collectActiveCssText() {
     const inlineEl = document.getElementById("tree-inline-style");
     if (inlineEl && inlineEl.textContent.trim().length > 50) {
       return inlineEl.textContent;
     }
+    if (window.__TREE_CSS_FALLBACK__ && window.__TREE_CSS_FALLBACK__.length > 50) {
+      return window.__TREE_CSS_FALLBACK__;
+    }
     try {
       for (const sheet of Array.from(document.styleSheets)) {
+        if (
+          sheet.ownerNode &&
+          sheet.ownerNode.id === "tree-embedded-fonts"
+        ) {
+          continue;
+        }
         if (sheet.cssRules && sheet.cssRules.length > 0) {
           return Array.from(sheet.cssRules)
             .map((r) => r.cssText)
@@ -322,10 +484,11 @@ window.XmasTreeModules = window.XmasTreeModules || [];
       return;
     }
 
-    App.showToast("正在打包单文件离线版（含梦幻流光引擎、手势 AI 与全部照片）...");
+    App.showToast("正在打包单文件离线版（含极光雪原引擎、内嵌花体字、手势 AI 与全部照片）...");
 
     setTimeout(() => {
       try {
+        const embeddedFontsCss = collectEmbeddedFontsCss();
         const cssText = collectActiveCssText();
         const decodeUtf8 = (b64) =>
           new TextDecoder("utf-8").decode(window.decodeOfflineBase64(b64));
@@ -338,11 +501,13 @@ window.XmasTreeModules = window.XmasTreeModules || [];
           JSON.stringify({
             title: App.appData.title,
             subtitle: App.appData.subtitle,
+            loveQuote: App.appData.loveQuote,
+            atmosphere: App.appData.atmosphere,
             photos: App.appData.photos
           })
         );
+        const safeFontsCssJson = escapeInlineScriptClose(JSON.stringify(embeddedFontsCss));
 
-        // 从已注册的模块化源码函数直接序列化出全部业务源码，保证单文件导出同样包含完整源码！
         const reconstructedModules = (window.XmasTreeModules || [])
           .map(
             (fn) =>
@@ -353,21 +518,55 @@ window.XmasTreeModules = window.XmasTreeModules || [];
           )
           .join("\n\n");
         const safeAppModulesJs = escapeInlineScriptClose(reconstructedModules);
-        const safeTitle = (App.appData.title || "Merry Christmas").replace(/[<>&"]/g, "");
+        const safeTitle = (App.appData.title || DEFAULT_TITLE).replace(/[<>&"]/g, "");
 
         const htmlParts = [
           '<!DOCTYPE html>\n<html lang="zh-CN">\n<head>\n',
           '  <meta charset="UTF-8" />\n',
           '  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />\n',
-          "  <title>" + safeTitle + " · 3D 梦幻流光手势圣诞树</title>\n",
+          "  <title>" + safeTitle + " · Starlit Aurora Snow Tree</title>\n",
+          '  <style id="tree-embedded-fonts">' + embeddedFontsCss + "</style>\n",
           '  <style id="tree-inline-style">' + cssText + "</style>\n",
-          "</head>\n<body>\n",
+          '</head>\n<body class="intro-pending">\n',
           '  <div class="cosmic-backdrop"></div>\n',
           '  <div id="canvas-container"></div>\n',
           '  <div class="vignette-overlay"></div>\n',
+          '  <div class="intro-curtain" id="intro-curtain" role="button" tabindex="0" aria-label="Touch the Snow to Begin">\n',
+          '    <div class="curtain-center">\n',
+          '      <div class="curtain-emblem">\n',
+          '        <span class="curtain-pulse-ring"></span>\n',
+          '        <span class="curtain-pulse-ring delay"></span>\n',
+          '        <svg class="curtain-svg" viewBox="0 0 80 80" fill="none" xmlns="http://www.w3.org/2000/svg">\n',
+          '          <defs><linearGradient id="snowGoldGrad" x1="10" y1="8" x2="70" y2="72" gradientUnits="userSpaceOnUse"><stop offset="0%" stop-color="#FFF7DF" /><stop offset="48%" stop-color="#F2CA74" /><stop offset="100%" stop-color="#B9D8FF" /></linearGradient></defs>\n',
+          '          <g stroke="url(#snowGoldGrad)" stroke-linecap="round" stroke-linejoin="round">\n',
+          '            <line x1="40" y1="8" x2="40" y2="72" stroke-width="1.6" />\n',
+          '            <line x1="12.3" y1="24" x2="67.7" y2="56" stroke-width="1.6" />\n',
+          '            <line x1="67.7" y1="24" x2="12.3" y2="56" stroke-width="1.6" />\n',
+          '            <polyline points="34,15 40,21 46,15" stroke-width="1.35" />\n',
+          '            <polyline points="34,65 40,59 46,65" stroke-width="1.35" />\n',
+          '            <polyline points="16.5,32.5 24.5,31 23,23" stroke-width="1.35" />\n',
+          '            <polyline points="57,57 55.5,49 63.5,47.5" stroke-width="1.35" />\n',
+          '            <polyline points="57,23 55.5,31 63.5,32.5" stroke-width="1.35" />\n',
+          '            <polyline points="16.5,47.5 24.5,49 23,57" stroke-width="1.35" />\n',
+          '            <polygon points="40,29 43.2,36.8 51,40 43.2,43.2 40,51 36.8,43.2 29,40 36.8,36.8" fill="rgba(255,243,208,0.22)" stroke-width="1.25" />\n',
+          "          </g>\n",
+          '          <circle cx="40" cy="40" r="2.4" fill="#FFF9E8" />\n',
+          "        </svg>\n",
+          "      </div>\n",
+          '      <p class="curtain-main-text">Touch the Snow to Begin</p>\n',
+          '      <p class="curtain-sub-text">A quiet winter wish, woven softly in starlight</p>\n',
+          "    </div>\n",
+          "  </div>\n",
+          '  <div class="intro-love-overlay" id="intro-love-overlay" aria-live="polite">\n',
+          '    <div class="love-quote-card">\n',
+          '      <span class="love-quote-flourish">✦</span>\n',
+          '      <p class="intro-love-quote" id="intro-love-quote">Of all the snowflakes drifting through this winter night, meeting you is my favorite magic.</p>\n',
+          "    </div>\n",
+          "  </div>\n",
+          '  <button class="skip-intro-btn" id="btn-skip-intro" title="跳过开场动画 (快捷键 Esc)">跳过开场 ⏭</button>\n',
           '  <header class="hero-header">\n',
           '    <h1 class="hero-title" id="hero-title">Merry Christmas</h1>\n',
-          '    <p class="hero-subtitle" id="hero-subtitle">流光溢彩 · 愿岁岁常欢愉</p>\n',
+          '    <p class="hero-subtitle" id="hero-subtitle">May this starry snow bring you all the gentle warmth of winter</p>\n',
           "  </header>\n",
           '  <div class="gesture-legend">\n',
           "    <span><b>✊ 握拳</b> 合拢圣诞树</span>\n",
@@ -376,6 +575,15 @@ window.XmasTreeModules = window.XmasTreeModules || [];
           "    <span><b>🖱️ 拖拽/点击</b> 旋转与点选照片</span>\n",
           "  </div>\n",
           '  <div class="top-right-bar">\n',
+          '    <button class="icon-pill-btn" id="btn-replay-intro" title="重新播放漫天飞雪聚树与爱意告白开场"><span>✨</span> <span>重播开场</span></button>\n',
+          '    <div class="atmo-wrap" id="atmo-wrap">\n',
+          '      <button class="icon-pill-btn" id="btn-atmosphere" title="微调极光、飘雪与树梢覆霜氛围"><span>❄️</span> <span>氛围</span></button>\n',
+          '      <div class="atmosphere-popover" id="atmosphere-popover">\n',
+          '        <div class="atmo-row"><span class="atmo-label">极光强弱</span><div class="atmo-seg-group"><button class="atmo-seg-btn active" data-atmo-group="aurora" data-atmo-value="soft">柔和</button><button class="atmo-seg-btn" data-atmo-group="aurora" data-atmo-value="vivid">璀璨</button><button class="atmo-seg-btn" data-atmo-group="aurora" data-atmo-value="off">关闭</button></div></div>\n',
+          '        <div class="atmo-row"><span class="atmo-label">飘雪大小</span><div class="atmo-seg-group"><button class="atmo-seg-btn" data-atmo-group="snow" data-atmo-value="light">轻雪</button><button class="atmo-seg-btn active" data-atmo-group="snow" data-atmo-value="medium">漫雪</button><button class="atmo-seg-btn" data-atmo-group="snow" data-atmo-value="heavy">繁雪</button></div></div>\n',
+          '        <div class="atmo-row"><span class="atmo-label">树梢覆霜</span><div class="atmo-seg-group"><button class="atmo-seg-btn active" data-atmo-group="frost" data-atmo-value="light">轻霜</button><button class="atmo-seg-btn" data-atmo-group="frost" data-atmo-value="heavy">浓雪</button><button class="atmo-seg-btn" data-atmo-group="frost" data-atmo-value="classic">经典</button></div></div>\n',
+          "      </div>\n",
+          "    </div>\n",
           '    <button class="icon-pill-btn" id="btn-music" title="开关圣诞八音盒背景音乐"><span id="music-icon">🔇</span> <span id="music-label">音乐</span></button>\n',
           '    <button class="icon-pill-btn" id="btn-clean" title="隐藏界面方便录屏截图 (快捷键 H)"><span>👁️</span> <span>纯净模式</span></button>\n',
           "  </div>\n",
@@ -415,14 +623,15 @@ window.XmasTreeModules = window.XmasTreeModules || [];
           '    <div class="drawer-body">\n',
           '      <div class="drawer-section"><div class="drawer-section-title"><span>✨ 定制专属祝福标题</span></div>\n',
           '        <div class="field-row"><label for="input-title">顶部主标题</label><input class="text-input" id="input-title" type="text" maxlength="40" value="Merry Christmas" /></div>\n',
-          '        <div class="field-row"><label for="input-subtitle">副标题 / 祝福语</label><input class="text-input" id="input-subtitle" type="text" maxlength="60" value="流光溢彩 · 愿岁岁常欢愉" /></div>\n',
+          '        <div class="field-row"><label for="input-subtitle">副标题 / 祝福语</label><input class="text-input" id="input-subtitle" type="text" maxlength="90" value="May this starry snow bring you all the gentle warmth of winter" /></div>\n',
+          '        <div class="field-row"><label for="input-love-quote">开场爱意语句（英文）</label><textarea class="text-input textarea-input" id="input-love-quote" rows="3" maxlength="140">Of all the snowflakes drifting through this winter night, meeting you is my favorite magic.</textarea></div>\n',
           "      </div>\n",
           '      <div class="drawer-section"><div class="drawer-section-title"><span>💻 离线移植到其他电脑 (含照片)</span></div>\n',
           '        <div class="portable-actions">\n',
           '          <button class="portable-btn highlight" id="btn-export-single-html">🎁 一键打包单文件专属版 (.html)</button>\n',
           '          <button class="portable-btn" id="btn-save-photos-js">💾 保存照片包至当前文件夹 (photos-data.js)</button>\n',
           "        </div>\n",
-          '        <p class="portable-hint">• 单文件专属版已内嵌全部 3D 流光引擎、离线手势模型与照片，直接将该单个 .html 文件发给任意电脑双击即可断网运行！</p>\n',
+          '        <p class="portable-hint">• 单文件专属版已内嵌全部极光雪原引擎、离线花体字、手势 AI 模型与照片，直接将该单个 .html 文件发给任意电脑双击即可断网运行！</p>\n',
           "      </div>\n",
           '      <div class="drawer-section"><div class="drawer-section-title"><span>📷 已挂载照片 (<span id="drawer-photo-count">0</span>)</span><button class="small-text-btn" id="btn-clear-photos">清空全部</button></div>\n',
           '        <button class="portable-btn" id="btn-drawer-add-photos">＋ 批量选择本地照片添加</button>\n',
@@ -430,6 +639,7 @@ window.XmasTreeModules = window.XmasTreeModules || [];
           "      </div>\n",
           "    </div>\n",
           "  </section>\n",
+          "  <script>window.__EMBEDDED_FONTS_CSS__=" + safeFontsCssJson + ";<\/script>\n",
           "  <script>" +
             threeCoreJs +
             '\nwindow.__THREE_SRC_B64__="' +
@@ -448,8 +658,8 @@ window.XmasTreeModules = window.XmasTreeModules || [];
         ];
 
         const blob = new Blob(htmlParts, { type: "text/html;charset=utf-8" });
-        triggerBlobDownload(blob, "专属3D流光手势圣诞树-离线单文件版.html");
-        App.showToast("🎁 单文件专属流光圣诞树已生成！发给任何电脑双击即可离线打开", 4200);
+        triggerBlobDownload(blob, "专属极光雪夜3D流光圣诞树-离线单文件版.html");
+        App.showToast("🎁 单文件专属极光雪夜圣诞树已生成！发给任何电脑双击即可离线打开", 4200);
       } catch (err) {
         console.error("Single file export failed:", err);
         App.showToast("打包失败：" + err.message);
@@ -462,6 +672,59 @@ window.XmasTreeModules = window.XmasTreeModules || [];
    * =========================================================================== */
   function bindUIEvents() {
     window.addEventListener("resize", () => treeScene.handleResize());
+
+    // 雪夜启幕交互：点击屏幕任意位置（或聚焦回车/空格）
+    const introCurtain = document.getElementById("intro-curtain");
+    if (introCurtain) {
+      introCurtain.addEventListener("click", triggerOpeningCurtainStart);
+    }
+
+    const skipBtn = document.getElementById("btn-skip-intro");
+    if (skipBtn) {
+      skipBtn.addEventListener("click", () => {
+        if (treeScene.getIntroState() === "PLAYING_INTRO") {
+          treeScene.skipIntro();
+        }
+      });
+    }
+
+    const replayBtn = document.getElementById("btn-replay-intro");
+    if (replayBtn) {
+      replayBtn.addEventListener("click", triggerReplayIntro);
+    }
+
+    // 氛围微调悬浮面板绑定
+    const atmoBtn = document.getElementById("btn-atmosphere");
+    const atmoWrap = document.getElementById("atmo-wrap");
+    if (atmoBtn) {
+      atmoBtn.addEventListener("click", (e) => {
+        e.stopPropagation();
+        toggleAtmospherePopover();
+      });
+    }
+    document.querySelectorAll(".atmo-seg-btn").forEach((btn) => {
+      btn.addEventListener("click", (e) => {
+        e.stopPropagation();
+        const grp = btn.getAttribute("data-atmo-group");
+        const val = btn.getAttribute("data-atmo-value");
+        if (!grp || !val) return;
+        App.appData.atmosphere = App.appData.atmosphere || {
+          aurora: "soft",
+          snow: "medium",
+          frost: "light"
+        };
+        App.appData.atmosphere[grp] = val;
+        syncAtmosphereButtonsUI();
+        treeScene.setAtmosphere(App.appData.atmosphere);
+        App.persistStateToLocalDB();
+      });
+    });
+
+    document.addEventListener("pointerdown", (e) => {
+      if (atmoWrap && !atmoWrap.contains(e.target)) {
+        closeAtmospherePopover();
+      }
+    });
 
     document
       .getElementById("btn-toggle-camera")
@@ -535,7 +798,7 @@ window.XmasTreeModules = window.XmasTreeModules || [];
     document.getElementById("input-title").addEventListener("input", (e) => {
       App.appData.title = e.target.value;
       document.getElementById("hero-title").textContent =
-        App.appData.title || "Merry Christmas";
+        App.appData.title || DEFAULT_TITLE;
       App.persistStateToLocalDB();
     });
     document.getElementById("input-subtitle").addEventListener("input", (e) => {
@@ -543,6 +806,18 @@ window.XmasTreeModules = window.XmasTreeModules || [];
       document.getElementById("hero-subtitle").textContent = App.appData.subtitle || "";
       App.persistStateToLocalDB();
     });
+
+    const inputLoveQuote = document.getElementById("input-love-quote");
+    if (inputLoveQuote) {
+      inputLoveQuote.addEventListener("input", (e) => {
+        App.appData.loveQuote = e.target.value;
+        const quoteEl = document.getElementById("intro-love-quote");
+        if (quoteEl) {
+          quoteEl.textContent = App.appData.loveQuote || DEFAULT_LOVE_QUOTE;
+        }
+        App.persistStateToLocalDB();
+      });
+    }
 
     document.getElementById("btn-clear-photos").addEventListener("click", async () => {
       if (App.appData.photos.length === 0) return;
@@ -563,9 +838,8 @@ window.XmasTreeModules = window.XmasTreeModules || [];
 
     document.getElementById("btn-music").addEventListener("click", () => {
       const playing = App.musicBox.toggle();
-      document.getElementById("btn-music").classList.toggle("active", playing);
-      document.getElementById("music-icon").textContent = playing ? "🎵" : "🔇";
-      document.getElementById("music-label").textContent = playing ? "播放中" : "音乐";
+      userExplicitlyMutedMusic = !playing;
+      syncMusicButtonUI(playing);
     });
 
     document.getElementById("btn-clean").addEventListener("click", toggleCleanMode);
@@ -575,12 +849,30 @@ window.XmasTreeModules = window.XmasTreeModules || [];
       const tag = e.target && e.target.tagName ? e.target.tagName.toLowerCase() : "";
       if (tag === "input" || tag === "textarea") return;
 
+      const introState = treeScene.getIntroState();
+      if (introState === "IDLE_CURTAIN") {
+        if (e.code === "Space" || e.code === "Enter") {
+          e.preventDefault();
+          triggerOpeningCurtainStart();
+        }
+        return;
+      }
+
+      if (introState === "PLAYING_INTRO") {
+        if (e.key === "Escape") {
+          e.preventDefault();
+          treeScene.skipIntro();
+        }
+        return;
+      }
+
       if (e.code === "Space") {
         e.preventDefault();
         setInteractionMode(treeScene.getMode() === "TREE" ? "SCATTER" : "TREE");
       } else if (e.key === "h" || e.key === "H") {
         toggleCleanMode();
       } else if (e.key === "Escape") {
+        closeAtmospherePopover();
         closeDrawer();
         if (treeScene.getMode() === "FOCUS") setInteractionMode("TREE");
         if (document.body.classList.contains("clean-mode")) toggleCleanMode();
@@ -598,6 +890,7 @@ window.XmasTreeModules = window.XmasTreeModules || [];
 
     gestureCtrl = App.createGestureController({
       onGestureChange: (winner) => {
+        if (treeScene.getIntroState() !== "INTERACTIVE") return;
         if (winner === "FIST") {
           setInteractionMode("TREE");
         } else if (winner === "OPEN") {
@@ -615,7 +908,7 @@ window.XmasTreeModules = window.XmasTreeModules || [];
     bindCanvasRaycaster();
     bindUIEvents();
 
-    // 立即启动 60FPS 3D 渲染循环，首帧秒开不等待任何异步数据库操作！
+    // 立即启动 60FPS 3D 极光雪夜渲染循环，首帧秒开不等待任何异步操作！
     function loop() {
       requestAnimationFrame(loop);
       const handState = gestureCtrl.processFrame();
@@ -623,8 +916,24 @@ window.XmasTreeModules = window.XmasTreeModules || [];
     }
     loop();
 
+    if (document.fonts && document.fonts.ready) {
+      try {
+        await Promise.all([
+          document.fonts.load ? document.fonts.load("400 36px 'Great Vibes'") : Promise.resolve(),
+          document.fonts.load
+            ? document.fonts.load("italic 400 26px 'Cormorant Garamond'")
+            : Promise.resolve(),
+          document.fonts.ready
+        ]);
+      } catch (e) {
+        // ignore
+      }
+    }
+
     await App.loadSavedState();
     syncHeaderTextsUI();
+    syncAtmosphereButtonsUI();
+    treeScene.setAtmosphere(App.appData.atmosphere);
     await treeScene.rebuildPolaroidOrnaments(App.appData.photos);
     updateFocusNavUI();
     renderDrawerPhotoList();

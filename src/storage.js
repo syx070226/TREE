@@ -1,6 +1,6 @@
 /**
  * src/storage.js
- * 本地离线存储模块 (IndexedDB + 便携 photos-data.js 数据同步)
+ * 本地离线存储模块 (IndexedDB + 便携 photos-data.js 数据同步 + 旧版中文默认副标题自动升级迁移)
  */
 window.XmasTreeModules = window.XmasTreeModules || [];
 (function registerStorageModule(factory) {
@@ -13,11 +13,49 @@ window.XmasTreeModules = window.XmasTreeModules || [];
   const STORE_NAME = "treeState";
   const STATE_KEY = "userConfig_v2";
 
+  const DEFAULT_TITLE = "Merry Christmas";
+  const DEFAULT_SUBTITLE =
+    "May this starry snow bring you all the gentle warmth of winter";
+  const LEGACY_CN_SUBTITLE = "流光溢彩 · 愿岁岁常欢愉";
+  const DEFAULT_LOVE_QUOTE =
+    "Of all the snowflakes drifting through this winter night, meeting you is my favorite magic.";
+  const DEFAULT_ATMOSPHERE = {
+    aurora: "soft",   // "soft" | "vivid" | "off"
+    snow: "medium",   // "light" | "medium" | "heavy"
+    frost: "light"    // "light" | "heavy" | "classic"
+  };
+
   const appData = {
-    title: "Merry Christmas",
-    subtitle: "流光溢彩 · 愿岁岁常欢愉",
+    title: DEFAULT_TITLE,
+    subtitle: DEFAULT_SUBTITLE,
+    loveQuote: DEFAULT_LOVE_QUOTE,
+    atmosphere: { ...DEFAULT_ATMOSPHERE },
     photos: [] // Array of { id, dataUrl, caption }
   };
+
+  function migrateLegacySubtitle(sub) {
+    if (typeof sub !== "string") return DEFAULT_SUBTITLE;
+    const trimmed = sub.trim();
+    if (!trimmed || trimmed === LEGACY_CN_SUBTITLE) {
+      return DEFAULT_SUBTITLE;
+    }
+    return sub;
+  }
+
+  function sanitizeAtmosphere(raw) {
+    const out = { ...DEFAULT_ATMOSPHERE };
+    if (!raw || typeof raw !== "object") return out;
+    if (raw.aurora === "soft" || raw.aurora === "vivid" || raw.aurora === "off") {
+      out.aurora = raw.aurora;
+    }
+    if (raw.snow === "light" || raw.snow === "medium" || raw.snow === "heavy") {
+      out.snow = raw.snow;
+    }
+    if (raw.frost === "light" || raw.frost === "heavy" || raw.frost === "classic") {
+      out.frost = raw.frost;
+    }
+    return out;
+  }
 
   let toastTimer = null;
   function showToast(msg, durationMs = 2800) {
@@ -75,7 +113,15 @@ window.XmasTreeModules = window.XmasTreeModules || [];
     const portable = window.__PORTABLE_TREE_DATA__;
     if (portable && typeof portable === "object") {
       if (portable.title) appData.title = portable.title;
-      if (portable.subtitle) appData.subtitle = portable.subtitle;
+      if (typeof portable.subtitle === "string") {
+        appData.subtitle = migrateLegacySubtitle(portable.subtitle);
+      }
+      if (typeof portable.loveQuote === "string" && portable.loveQuote.trim()) {
+        appData.loveQuote = portable.loveQuote;
+      }
+      if (portable.atmosphere && typeof portable.atmosphere === "object") {
+        appData.atmosphere = sanitizeAtmosphere(portable.atmosphere);
+      }
       if (Array.isArray(portable.photos) && portable.photos.length > 0) {
         appData.photos = portable.photos.map((p, idx) => ({
           id: p.id || "portable_" + idx + "_" + Date.now(),
@@ -95,12 +141,28 @@ window.XmasTreeModules = window.XmasTreeModules || [];
         req.onerror = () => resolve(null);
       });
       if (localData) {
+        let migratedLegacy = false;
         const hasPortablePhotos =
           portable && Array.isArray(portable.photos) && portable.photos.length > 0;
+
         if (!hasPortablePhotos) {
           if (localData.title) appData.title = localData.title;
-          if (localData.subtitle) appData.subtitle = localData.subtitle;
+          if (typeof localData.subtitle === "string") {
+            const nextSub = migrateLegacySubtitle(localData.subtitle);
+            if (nextSub !== localData.subtitle) migratedLegacy = true;
+            appData.subtitle = nextSub;
+          }
+          if (typeof localData.loveQuote === "string" && localData.loveQuote.trim()) {
+            appData.loveQuote = localData.loveQuote;
+          }
+          if (localData.atmosphere && typeof localData.atmosphere === "object") {
+            appData.atmosphere = sanitizeAtmosphere(localData.atmosphere);
+          }
           if (Array.isArray(localData.photos)) appData.photos = localData.photos;
+        }
+
+        if (migratedLegacy) {
+          persistStateToLocalDB();
         }
       }
     } catch (e) {
@@ -117,6 +179,8 @@ window.XmasTreeModules = window.XmasTreeModules || [];
         {
           title: appData.title,
           subtitle: appData.subtitle,
+          loveQuote: appData.loveQuote,
+          atmosphere: sanitizeAtmosphere(appData.atmosphere),
           photos: appData.photos
         },
         STATE_KEY
@@ -158,6 +222,12 @@ window.XmasTreeModules = window.XmasTreeModules || [];
     });
   }
 
+  App.DEFAULTS = {
+    TITLE: DEFAULT_TITLE,
+    SUBTITLE: DEFAULT_SUBTITLE,
+    LOVE_QUOTE: DEFAULT_LOVE_QUOTE,
+    ATMOSPHERE: DEFAULT_ATMOSPHERE
+  };
   App.appData = appData;
   App.showToast = showToast;
   App.loadSavedState = loadSavedState;
