@@ -25,7 +25,14 @@ window.XmasTreeModules = window.XmasTreeModules || [];
     let lastVideoTime = -1;
     let lastInferAt = 0;
     let lastStatusText = "";
+    let lastSwitchAt = 0;
+    let suppressUntil = 0;
+    let mouseDragging = false;
     const INFER_INTERVAL_MS = 55; // ~18Hz 推理 + 60Hz 丝滑插值，大幅降低轻薄本 CPU 占用
+    const GESTURE_WINDOW_SIZE = 5; // 滑动窗口（包含 NEUTRAL），彻底防止旧投票残留污染
+    const GESTURE_CONFIRM_COUNT = 4; // 连续窗口内至少 4/5 帧确认才触发，杜绝临界姿态抽搐
+    const GESTURE_SWITCH_COOLDOWN_MS = 680; // 模式切换最小冷却，杜绝疯狂来回开合
+    const MIN_PALM_SCALE = 0.065; // 过滤画面边缘/远处搭在鼠标上的小面积手部误检
 
     let cachedVideoEl = null;
     let cachedOverlayCanvas = null;
@@ -34,6 +41,7 @@ window.XmasTreeModules = window.XmasTreeModules || [];
 
     const handState = {
       detected: false,
+      suppressed: false,
       normX: 0,
       normY: 0,
       targetNormX: 0,
@@ -42,9 +50,46 @@ window.XmasTreeModules = window.XmasTreeModules || [];
       stableGesture: "NONE"
     };
 
+    function suppressFor(ms = 900) {
+      if (!gestureActive) return;
+      const until = performance.now() + ms;
+      if (until > suppressUntil) suppressUntil = until;
+      handState.suppressed = true;
+      handState.gestureHistory = [];
+    }
+
+    function setMouseDragging(dragging) {
+      mouseDragging = !!dragging;
+      if (!gestureActive) return;
+      if (mouseDragging) {
+        handState.suppressed = true;
+        handState.gestureHistory = [];
+      } else {
+        suppressFor(800);
+      }
+    }
+
+    function syncMode(mode) {
+      if (mode === "TREE") handState.stableGesture = "FIST";
+      else if (mode === "SCATTER") handState.stableGesture = "OPEN";
+      else if (mode === "FOCUS") handState.stableGesture = "PINCH";
+      handState.gestureHistory = [];
+      lastSwitchAt = performance.now();
+      suppressFor(1100);
+    }
+
     function classifySingleHandGesture(lm) {
-      const palmScale =
-        Math.hypot(lm[9].x - lm[0].x, lm[9].y - lm[0].y, (lm[9].z - lm[0].z) * 0.5) || 0.08;
+      // 统一使用 2D 投影尺度（与 tipDist/pipDist 同维度），避免手掌前倾握鼠标时 z 轴拉大 palmScale 导致误判成握拳
+      const palmScale = Math.hypot(lm[9].x - lm[0].x, lm[9].y - lm[0].y);
+      if (palmScale < MIN_PALM_SCALE) {
+        return "NEUTRAL";
+      }
+
+      // 忽略画面最底边仅露出半截手腕/握鼠标的手
+      const palmY = lm[0].y * 0.4 + lm[9].y * 0.6;
+      if (palmY > 0.93) {
+        return "NEUTRAL";
+      }
 
       const fingerPairs = [
         [8, 6],   // Index
@@ -63,9 +108,10 @@ window.XmasTreeModules = window.XmasTreeModules || [];
         const ratio = tipDist / palmScale;
         tipRatios.push(ratio);
 
-        if (tipDist > pipDist * 1.11 && ratio > 1.42) {
+        // 拉宽伸直与弯曲之间的死区，自然半弯（如握鼠标/搭触控板）落入 NEUTRAL 不会乱跳
+        if (tipDist > pipDist * 1.14 && ratio > 1.48) {
           extendedCount++;
-        } else if (tipDist < pipDist * 1.04 || ratio < 1.28) {
+        } else if (tipDist < pipDist * 1.01 && ratio < 1.26) {
           curledCount++;
         }
       }
@@ -74,17 +120,28 @@ window.XmasTreeModules = window.XmasTreeModules || [];
       const pinchRatio = pinchDist / palmScale;
 
       // 1) 握紧拳头 -> 圣诞树合拢
-      if (curledCount >= 3 && extendedCount === 0 && tipRatios[1] < 1.32 && tipRatios[2] < 1.32) {
+      if (
+        curledCount >= 3 &&
+        extendedCount === 0 &&
+        tipRatios[0] < 1.32 &&
+        tipRatios[1] < 1.28 &&
+        tipRatios[2] < 1.28
+      ) {
         return "FIST";
       }
 
-      // 2) 拇指食指捏合 (且其余手指未紧握成拳) -> 聚焦放大照片
-      if (pinchRatio < 0.36 && (tipRatios[1] > 1.28 || tipRatios[2] > 1.28)) {
+      // 2) 拇指食指捏合 (且中指、无名指明显伸展，防止握鼠标姿势误触发聚焦散开)
+      if (
+        pinchRatio < 0.32 &&
+        extendedCount >= 2 &&
+        tipRatios[1] > 1.40 &&
+        tipRatios[2] > 1.32
+      ) {
         return "PINCH";
       }
 
-      // 3) 张开五指 -> 漫天星河展开
-      if (extendedCount >= 3 && pinchRatio > 0.42) {
+      // 3) 张开五指 (无弯曲手指且拇指食指明显分开) -> 漫天星河展开
+      if (extendedCount >= 3 && curledCount === 0 && pinchRatio > 0.46) {
         return "OPEN";
       }
 
@@ -184,6 +241,13 @@ window.XmasTreeModules = window.XmasTreeModules || [];
         gestureActive = true;
         lastVideoTime = -1;
         lastInferAt = 0;
+        lastSwitchAt = 0;
+        suppressUntil = 0;
+        mouseDragging = false;
+        handState.detected = false;
+        handState.suppressed = false;
+        handState.gestureHistory = [];
+        handState.stableGesture = "NONE";
         lastStatusText = "👀 请将手掌放入画面";
         btnCam.classList.add("camera-on");
         btnCam.classList.remove("primary-gold");
@@ -209,8 +273,12 @@ window.XmasTreeModules = window.XmasTreeModules || [];
 
     function stop() {
       gestureActive = false;
+      mouseDragging = false;
+      suppressUntil = 0;
       handState.detected = false;
+      handState.suppressed = false;
       handState.gestureHistory = [];
+      handState.stableGesture = "NONE";
       if (cameraStream) {
         cameraStream.getTracks().forEach((t) => t.stop());
         cameraStream = null;
@@ -227,17 +295,23 @@ window.XmasTreeModules = window.XmasTreeModules || [];
     }
 
     function processFrame() {
-      if (!gestureActive || !handLandmarker) return handState;
+      if (!gestureActive || !handLandmarker) {
+        handState.suppressed = false;
+        return handState;
+      }
       const videoEl = cachedVideoEl || document.getElementById("webcam-video");
       if (!videoEl || videoEl.readyState < 2) return handState;
 
+      const now = performance.now();
+      const isSuppressed = mouseDragging || now < suppressUntil;
+      handState.suppressed = isSuppressed;
+
       // 60Hz 丝滑插值手掌坐标，即使推理节流至 ~18Hz 也能获得跟手丝滑旋转体验
-      if (handState.detected) {
+      if (handState.detected && !isSuppressed) {
         handState.normX += (handState.targetNormX - handState.normX) * 0.28;
         handState.normY += (handState.targetNormY - handState.normY) * 0.28;
       }
 
-      const now = performance.now();
       if (videoEl.currentTime === lastVideoTime || now - lastInferAt < INFER_INTERVAL_MS) {
         return handState;
       }
@@ -269,40 +343,55 @@ window.XmasTreeModules = window.XmasTreeModules || [];
           handState.normY = handState.targetNormY;
         }
 
-        const rawGesture = classifySingleHandGesture(lm);
-        if (rawGesture !== "NEUTRAL") {
+        if (isSuppressed) {
+          // 鼠标正在移动/拖拽/点击期间暂避手势切换，避免握鼠标或手部经过摄像头造成疯狂开合
+          handState.gestureHistory = [];
+          nextStatus = "🖱️ 鼠标操控中 · 手势暂避";
+        } else {
+          const rawGesture = classifySingleHandGesture(lm);
+          // 将 NEUTRAL 也写入滑动窗口，自动冲刷陈旧投票，彻底消除历史队列污染
           handState.gestureHistory.push(rawGesture);
-          if (handState.gestureHistory.length > 5) {
+          if (handState.gestureHistory.length > GESTURE_WINDOW_SIZE) {
             handState.gestureHistory.shift();
           }
 
-          const counts = {};
-          for (const g of handState.gestureHistory) counts[g] = (counts[g] || 0) + 1;
-          let winner = handState.stableGesture;
-          for (const g of Object.keys(counts)) {
-            if (counts[g] >= 3) winner = g;
+          const counts = { FIST: 0, OPEN: 0, PINCH: 0 };
+          for (let i = 0; i < handState.gestureHistory.length; i++) {
+            const g = handState.gestureHistory[i];
+            if (g !== "NEUTRAL") counts[g]++;
           }
 
-          if (winner !== handState.stableGesture) {
-            handState.stableGesture = winner;
+          let candidate = null;
+          if (counts.FIST >= GESTURE_CONFIRM_COUNT) candidate = "FIST";
+          else if (counts.OPEN >= GESTURE_CONFIRM_COUNT) candidate = "OPEN";
+          else if (counts.PINCH >= GESTURE_CONFIRM_COUNT) candidate = "PINCH";
+
+          if (
+            candidate &&
+            candidate !== handState.stableGesture &&
+            now - lastSwitchAt >= GESTURE_SWITCH_COOLDOWN_MS
+          ) {
+            handState.stableGesture = candidate;
+            lastSwitchAt = now;
             if (callbacks && callbacks.onGestureChange) {
-              callbacks.onGestureChange(winner);
+              callbacks.onGestureChange(candidate);
             }
           }
-        }
 
-        if (handState.stableGesture === "FIST") {
-          nextStatus = "✊ 握拳 · 圣诞树合拢";
-        } else if (handState.stableGesture === "OPEN") {
-          nextStatus = "🖐️ 张开 · 流光星河";
-        } else if (handState.stableGesture === "PINCH") {
-          nextStatus = "🤏 捏合 · 聚焦照片";
-        } else {
-          nextStatus = "✨ 已捕捉手部动作";
+          if (handState.stableGesture === "FIST") {
+            nextStatus = "✊ 握拳 · 圣诞树合拢";
+          } else if (handState.stableGesture === "OPEN") {
+            nextStatus = "🖐️ 张开 · 流光星河";
+          } else if (handState.stableGesture === "PINCH") {
+            nextStatus = "🤏 捏合 · 聚焦照片";
+          } else {
+            nextStatus = "✨ 已捕捉手部动作";
+          }
         }
       } else {
         handState.detected = false;
         handState.gestureHistory = [];
+        handState.stableGesture = "NONE";
         nextStatus = "👀 请将手掌放入画面";
       }
 
@@ -319,6 +408,10 @@ window.XmasTreeModules = window.XmasTreeModules || [];
       stop,
       toggle: () => (gestureActive ? stop() : start()),
       processFrame,
+      suppressFor,
+      setMouseDragging,
+      syncMode,
+      isActive: () => gestureActive,
       getState: () => handState
     };
   }

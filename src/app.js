@@ -122,7 +122,7 @@ window.XmasTreeModules = window.XmasTreeModules || [];
     treeScene.replayIntro(buildIntroCallbacks());
   }
 
-  function setInteractionMode(mode, specificOrnamentIdx = null) {
+  function setInteractionMode(mode, specificOrnamentIdx = null, fromGesture = false) {
     if (!treeScene || treeScene.getIntroState() !== "INTERACTIVE") return;
     const ornaments = treeScene.getOrnaments();
     if (mode === "FOCUS" && ornaments.length === 0) return;
@@ -138,6 +138,10 @@ window.XmasTreeModules = window.XmasTreeModules || [];
     }
 
     treeScene.setMode(mode);
+
+    if (!fromGesture && gestureCtrl && gestureCtrl.syncMode) {
+      gestureCtrl.syncMode(mode);
+    }
 
     document.querySelectorAll("[data-mode]").forEach((btn) => {
       btn.classList.toggle("mode-active", btn.getAttribute("data-mode") === mode);
@@ -160,7 +164,7 @@ window.XmasTreeModules = window.XmasTreeModules || [];
     label.textContent = srcIdx + 1 + " / " + Math.max(1, activePhotos.length);
   }
 
-  function stepFocusedPhoto(delta) {
+  function stepFocusedPhoto(delta, fromGesture = false) {
     if (!treeScene || treeScene.getIntroState() !== "INTERACTIVE") return;
     const ornaments = treeScene.getOrnaments();
     const activePhotos = treeScene.getActivePhotos();
@@ -172,20 +176,38 @@ window.XmasTreeModules = window.XmasTreeModules || [];
       foundIdx >= 0
         ? foundIdx
         : (treeScene.getFocusedIdx() + delta + ornaments.length) % ornaments.length;
-    setInteractionMode("FOCUS", nextIdx);
+    setInteractionMode("FOCUS", nextIdx, fromGesture);
   }
 
   function bindCanvasRaycaster() {
     const raycaster = new THREE.Raycaster();
     const pointerNDC = new THREE.Vector2();
     let downPos = { x: 0, y: 0 };
+    let activePointerId = null;
     const domEl = treeScene.renderer.domElement;
 
+    function clearPointerTracking() {
+      if (activePointerId !== null) {
+        activePointerId = null;
+        if (gestureCtrl && gestureCtrl.setMouseDragging) {
+          gestureCtrl.setMouseDragging(false);
+        }
+      }
+    }
+
     domEl.addEventListener("pointerdown", (e) => {
+      if (e.isPrimary === false || (e.pointerType === "mouse" && e.button !== 0)) return;
+      activePointerId = e.pointerId;
       downPos = { x: e.clientX, y: e.clientY };
+      if (gestureCtrl && gestureCtrl.setMouseDragging) {
+        gestureCtrl.setMouseDragging(true);
+      }
     });
 
     domEl.addEventListener("pointerup", (e) => {
+      if (activePointerId === null || e.pointerId !== activePointerId) return;
+      clearPointerTracking();
+
       if (treeScene.getIntroState() !== "INTERACTIVE") return;
       if (Math.hypot(e.clientX - downPos.x, e.clientY - downPos.y) > 7) return;
 
@@ -209,6 +231,9 @@ window.XmasTreeModules = window.XmasTreeModules || [];
         setInteractionMode("TREE");
       }
     });
+
+    domEl.addEventListener("pointercancel", clearPointerTracking);
+    window.addEventListener("blur", clearPointerTracking);
   }
 
   /* ===========================================================================
@@ -733,33 +758,84 @@ window.XmasTreeModules = window.XmasTreeModules || [];
       }
     });
 
+    // 鼠标主动移动或滚轮缩放期间暂避摄像头手势抢控，杜绝移动鼠标时圣诞树卡住反复开合
+    let lastMouseX = null;
+    let lastMouseY = null;
+    window.addEventListener(
+      "pointermove",
+      (e) => {
+        if (!gestureCtrl || !gestureCtrl.isActive || !gestureCtrl.isActive()) {
+          lastMouseX = e.clientX;
+          lastMouseY = e.clientY;
+          return;
+        }
+        if (lastMouseX === null || Math.hypot(e.clientX - lastMouseX, e.clientY - lastMouseY) > 6) {
+          lastMouseX = e.clientX;
+          lastMouseY = e.clientY;
+          gestureCtrl.suppressFor(850);
+        }
+      },
+      { passive: true }
+    );
+    window.addEventListener(
+      "wheel",
+      () => {
+        if (gestureCtrl && gestureCtrl.isActive && gestureCtrl.isActive()) {
+          gestureCtrl.suppressFor(850);
+        }
+      },
+      { passive: true }
+    );
+
     document
       .getElementById("btn-toggle-camera")
-      .addEventListener("click", () => gestureCtrl.toggle());
+      .addEventListener("click", (e) => {
+        if (e.currentTarget && e.currentTarget.blur) e.currentTarget.blur();
+        gestureCtrl.toggle();
+      });
     document
       .getElementById("btn-close-camera")
-      .addEventListener("click", () => gestureCtrl.stop());
+      .addEventListener("click", (e) => {
+        if (e.currentTarget && e.currentTarget.blur) e.currentTarget.blur();
+        gestureCtrl.stop();
+      });
 
     document
       .getElementById("btn-mode-tree")
-      .addEventListener("click", () => setInteractionMode("TREE"));
+      .addEventListener("click", (e) => {
+        if (e.currentTarget && e.currentTarget.blur) e.currentTarget.blur();
+        setInteractionMode("TREE");
+      });
     document
       .getElementById("btn-mode-scatter")
-      .addEventListener("click", () => setInteractionMode("SCATTER"));
-    document.getElementById("btn-mode-focus").addEventListener("click", () => {
+      .addEventListener("click", (e) => {
+        if (e.currentTarget && e.currentTarget.blur) e.currentTarget.blur();
+        setInteractionMode("SCATTER");
+      });
+    document.getElementById("btn-mode-focus").addEventListener("click", (e) => {
+      if (e.currentTarget && e.currentTarget.blur) e.currentTarget.blur();
       if (treeScene.getMode() === "FOCUS") stepFocusedPhoto(1);
       else setInteractionMode("FOCUS");
     });
 
     document
       .getElementById("btn-prev-photo")
-      .addEventListener("click", () => stepFocusedPhoto(-1));
+      .addEventListener("click", (e) => {
+        if (e.currentTarget && e.currentTarget.blur) e.currentTarget.blur();
+        stepFocusedPhoto(-1);
+      });
     document
       .getElementById("btn-next-photo")
-      .addEventListener("click", () => stepFocusedPhoto(1));
+      .addEventListener("click", (e) => {
+        if (e.currentTarget && e.currentTarget.blur) e.currentTarget.blur();
+        stepFocusedPhoto(1);
+      });
     document
       .getElementById("btn-exit-focus")
-      .addEventListener("click", () => setInteractionMode("TREE"));
+      .addEventListener("click", (e) => {
+        if (e.currentTarget && e.currentTarget.blur) e.currentTarget.blur();
+        setInteractionMode("TREE");
+      });
 
     const fileInput = document.getElementById("file-input-photos");
     document
@@ -875,10 +951,13 @@ window.XmasTreeModules = window.XmasTreeModules || [];
 
       if (e.code === "Space") {
         e.preventDefault();
+        if (e.repeat) return;
         setInteractionMode(treeScene.getMode() === "TREE" ? "SCATTER" : "TREE");
       } else if (e.key === "h" || e.key === "H") {
+        if (e.repeat) return;
         toggleCleanMode();
       } else if (e.key === "Escape") {
+        if (e.repeat) return;
         closeAtmospherePopover();
         closeDrawer();
         if (treeScene.getMode() === "FOCUS") setInteractionMode("TREE");
@@ -899,14 +978,14 @@ window.XmasTreeModules = window.XmasTreeModules || [];
       onGestureChange: (winner) => {
         if (treeScene.getIntroState() !== "INTERACTIVE") return;
         if (winner === "FIST") {
-          setInteractionMode("TREE");
+          setInteractionMode("TREE", null, true);
         } else if (winner === "OPEN") {
-          setInteractionMode("SCATTER");
+          setInteractionMode("SCATTER", null, true);
         } else if (winner === "PINCH") {
           if (treeScene.getMode() === "FOCUS") {
-            stepFocusedPhoto(1);
+            stepFocusedPhoto(1, true);
           } else {
-            setInteractionMode("FOCUS");
+            setInteractionMode("FOCUS", null, true);
           }
         }
       }

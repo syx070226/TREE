@@ -848,6 +848,17 @@ window.XmasTreeModules = window.XmasTreeModules || [];
     controls.target.set(0, 0.25, 0);
     controls.enabled = false; // 初始处于雪夜启幕态，演出完成后平滑解锁
 
+    let isOrbitInteracting = false;
+    controls.addEventListener("start", () => {
+      isOrbitInteracting = true;
+    });
+    controls.addEventListener("end", () => {
+      isOrbitInteracting = false;
+    });
+    window.addEventListener("blur", () => {
+      isOrbitInteracting = false;
+    });
+
     // 右后上方黄金对角冷银月亮方向
     const moonDirection = new THREE.Vector3(0.37, 0.245, -0.896).normalize();
 
@@ -2382,7 +2393,12 @@ window.XmasTreeModules = window.XmasTreeModules || [];
         worldGroup.rotation.x = 0;
       } else if (currentMode === "FOCUS") {
         worldGroup.rotation.x += (0 - worldGroup.rotation.x) * Math.min(1.0, dt * 3.0);
-      } else if (handControlState && handControlState.detected) {
+      } else if (
+        handControlState &&
+        handControlState.detected &&
+        !handControlState.suppressed &&
+        !isOrbitInteracting
+      ) {
         const targetRotYSpeed = handControlState.normX * 1.65;
         const targetTiltX = handControlState.normY * 0.25;
         worldGroup.rotation.y += targetRotYSpeed * dt;
